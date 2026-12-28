@@ -5900,40 +5900,398 @@ class _AskPageState extends State<AskPage> {
       i < widget.initial.length ? widget.initial[i] : '',
   ];
   int editing = -1;
-  final editController = TextEditingController();
-  final editFocus = FocusNode();
+  // Teclado próprio na tela (nunca o teclado do sistema, que prende
+  // o controle no Fire Stick/TV Box): matriz de setas com nós
+  // próprios, um aperto = uma tecla, todas as fileiras alcançáveis
+  // (letras, números, símbolos de URL/senha, acentos, espaço,
+  // apagar, limpar, salvar e cancelar).
+  String _draft = '';
+  bool _shift = false;
+  DateTime? _lastArrowAt;
+  final _fieldNodes = <FocusNode>[];
+  final _confirmNode = FocusNode();
+  final _cancelNode = FocusNode();
+  final _keyScroll = ScrollController();
+
+  // (rótulo, largura em colunas, ação) — ação: caractere p/ digitar
+  // ou @shift/@space/@del/@clear/@save/@cancel.
+  static const _rows = <List<(String, int, String)>>[
+    [
+      ('1', 1, '1'),
+      ('2', 1, '2'),
+      ('3', 1, '3'),
+      ('4', 1, '4'),
+      ('5', 1, '5'),
+      ('6', 1, '6'),
+      ('7', 1, '7'),
+      ('8', 1, '8'),
+      ('9', 1, '9'),
+      ('0', 1, '0'),
+    ],
+    [
+      ('q', 1, 'q'),
+      ('w', 1, 'w'),
+      ('e', 1, 'e'),
+      ('r', 1, 'r'),
+      ('t', 1, 't'),
+      ('y', 1, 'y'),
+      ('u', 1, 'u'),
+      ('i', 1, 'i'),
+      ('o', 1, 'o'),
+      ('p', 1, 'p'),
+    ],
+    [
+      ('a', 1, 'a'),
+      ('s', 1, 's'),
+      ('d', 1, 'd'),
+      ('f', 1, 'f'),
+      ('g', 1, 'g'),
+      ('h', 1, 'h'),
+      ('j', 1, 'j'),
+      ('k', 1, 'k'),
+      ('l', 1, 'l'),
+      ('ç', 1, 'ç'),
+    ],
+    [
+      ('z', 1, 'z'),
+      ('x', 1, 'x'),
+      ('c', 1, 'c'),
+      ('v', 1, 'v'),
+      ('b', 1, 'b'),
+      ('n', 1, 'n'),
+      ('m', 1, 'm'),
+      ('á', 1, 'á'),
+      ('é', 1, 'é'),
+      ('í', 1, 'í'),
+    ],
+    [
+      ('ó', 1, 'ó'),
+      ('ú', 1, 'ú'),
+      ('ã', 1, 'ã'),
+      ('õ', 1, 'õ'),
+      ('â', 1, 'â'),
+      ('ê', 1, 'ê'),
+      ('ô', 1, 'ô'),
+      ('.', 1, '.'),
+      (',', 1, ','),
+      ('-', 1, '-'),
+    ],
+    [
+      (':', 1, ':'),
+      ('/', 1, '/'),
+      ('?', 1, '?'),
+      ('&', 1, '&'),
+      ('=', 1, '='),
+      ('_', 1, '_'),
+      ('@', 1, '@'),
+      ('#', 1, '#'),
+      ('%', 1, '%'),
+      ('+', 1, '+'),
+    ],
+    [
+      ('Maiúsculas', 2, '@shift'),
+      ('Espaço', 4, '@space'),
+      ('Apagar', 2, '@del'),
+      ('Limpar', 2, '@clear'),
+    ],
+    [('Salvar campo', 5, '@save'), ('Cancelar', 5, '@cancel')],
+  ];
+  static final int _keyCount = _rows.fold(0, (a, r) => a + r.length);
+  late final _keyNodes = [for (var i = 0; i < _keyCount; i++) FocusNode()];
+
+  @override
+  void initState() {
+    super.initState();
+    for (var i = 0; i < widget.labels.length; i++) {
+      _fieldNodes.add(FocusNode());
+    }
+  }
 
   @override
   void dispose() {
-    editController.dispose();
-    editFocus.dispose();
+    for (final n in _fieldNodes) {
+      n.dispose();
+    }
+    for (final n in _keyNodes) {
+      n.dispose();
+    }
+    _confirmNode.dispose();
+    _cancelNode.dispose();
+    _keyScroll.dispose();
     super.dispose();
+  }
+
+  void _focusLater(FocusNode node) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) node.requestFocus();
+    });
   }
 
   void _startEdit(int i) {
     setState(() {
       editing = i;
-      editController.text = values[i];
-      editController.selection = TextSelection.collapsed(
-        offset: editController.text.length,
-      );
+      _draft = values[i];
+      _shift = false;
     });
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => editFocus.requestFocus(),
-    );
+    // foco inicial na primeira letra (fileira do q)
+    _focusLater(_keyNodes[10]);
   }
 
-  void _saveEdit() {
+  void _endEdit({required bool save}) {
+    final i = editing;
     setState(() {
-      values[editing] = editController.text.trim();
+      if (save && i >= 0) values[i] = _draft.trim();
       editing = -1;
     });
+    // volta o foco p/ o próximo campo (ou Confirmar no último);
+    // cancelando, volta p/ o próprio campo. Nunca perde o foco.
+    if (save && i >= 0 && i + 1 < _fieldNodes.length) {
+      _focusLater(_fieldNodes[i + 1]);
+    } else if (save) {
+      _focusLater(_confirmNode);
+    } else if (i >= 0) {
+      _focusLater(_fieldNodes[i]);
+    }
+  }
+
+  void _pressKey(String action) {
+    switch (action) {
+      case '@shift':
+        setState(() => _shift = !_shift);
+      case '@space':
+        setState(() => _draft += ' ');
+      case '@del':
+        if (_draft.isNotEmpty) {
+          setState(() => _draft = _draft.substring(0, _draft.length - 1));
+        }
+      case '@clear':
+        setState(() => _draft = '');
+      case '@save':
+        _endEdit(save: true);
+      case '@cancel':
+        _endEdit(save: false);
+      default:
+        setState(() => _draft += _shift ? action.toUpperCase() : action);
+    }
+  }
+
+  // Matriz de setas genérica: fileiras de nós com larguras; um
+  // aperto = um item (segurar tem intervalo mínimo), cima/baixo
+  // cai no item visualmente mais perto, bordas param sem pular.
+  KeyEventResult _matrixKeys(
+    KeyEvent event,
+    List<List<(FocusNode, int)>> rows,
+  ) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final k = event.logicalKey;
+    final isArrow =
+        k == LogicalKeyboardKey.arrowUp ||
+        k == LogicalKeyboardKey.arrowDown ||
+        k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight;
+    if (!isArrow) return KeyEventResult.ignored;
+    var row = -1, col = -1;
+    for (var r = 0; r < rows.length && row < 0; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        if (rows[r][c].$1.hasFocus) {
+          row = r;
+          col = c;
+          break;
+        }
+      }
+    }
+    if (row < 0) return KeyEventResult.ignored;
+    final now = DateTime.now();
+    if (event is KeyRepeatEvent &&
+        _lastArrowAt != null &&
+        now.difference(_lastArrowAt!) < const Duration(milliseconds: 130)) {
+      return KeyEventResult.handled;
+    }
+    _lastArrowAt = now;
+    double centerOf(int r, int c) {
+      var x = 0.0;
+      for (var i = 0; i < c; i++) {
+        x += rows[r][i].$2;
+      }
+      return x + rows[r][c].$2 / 2;
+    }
+
+    FocusNode? target;
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      if (col > 0) target = rows[row][col - 1].$1;
+    } else if (k == LogicalKeyboardKey.arrowRight) {
+      if (col + 1 < rows[row].length) target = rows[row][col + 1].$1;
+    } else {
+      final nr = k == LogicalKeyboardKey.arrowUp ? row - 1 : row + 1;
+      if (nr >= 0 && nr < rows.length) {
+        final center = centerOf(row, col);
+        var best = 1 << 30;
+        for (var c = 0; c < rows[nr].length; c++) {
+          final dist = ((centerOf(nr, c) - center) * 10).round().abs();
+          if (dist < best) {
+            best = dist;
+            target = rows[nr][c].$1;
+          }
+        }
+      }
+    }
+    target?.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  List<List<(FocusNode, int)>> get _keyboardRows {
+    var idx = 0;
+    return [
+      for (final row in _rows)
+        [for (final cell in row) (_keyNodes[idx++], cell.$2)],
+    ];
   }
 
   String _shown(int i) {
-    if (values[i].isEmpty) return 'Toque OK para digitar';
+    if (values[i].isEmpty) return 'OK para digitar';
     if (i < widget.obscure.length && widget.obscure[i]) return '••••••';
     return values[i];
+  }
+
+  Widget _editingView() {
+    final obscure = editing < widget.obscure.length && widget.obscure[editing];
+    final shownDraft = obscure ? '•' * _draft.length : _draft;
+    final tail = shownDraft.length > 52
+        ? '…${shownDraft.substring(shownDraft.length - 52)}'
+        : shownDraft;
+    var idx = 0;
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        // teclado físico (TV Box com teclado/mouse) também digita
+        if (event is KeyDownEvent) {
+          final ch = event.character;
+          if (ch != null &&
+              ch.isNotEmpty &&
+              ch.codeUnitAt(0) >= 32 &&
+              !TvNav.isSelect(event.logicalKey)) {
+            setState(() => _draft += ch);
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.backspace &&
+              _draft.isNotEmpty) {
+            setState(() => _draft = _draft.substring(0, _draft.length - 1));
+            return KeyEventResult.handled;
+          }
+        }
+        return _matrixKeys(event, _keyboardRows);
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.labels[editing],
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: panel,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: accent, width: 2),
+              ),
+              child: Text(
+                _draft.isEmpty ? 'Digite com o controle…' : '$tail▌',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 20,
+                  color: _draft.isEmpty ? muted : fg,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Setas andam de tecla em tecla, OK digita. '
+              'Voltar cancela sem salvar.',
+              style: TextStyle(color: muted, fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                controller: _keyScroll,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final unit = (constraints.maxWidth - 9 * 6) / 10;
+                    return Column(
+                      children: [
+                        for (final row in _rows) ...[
+                          Row(
+                            children: [
+                              for (var c = 0; c < row.length; c++) ...[
+                                if (c > 0) const SizedBox(width: 6),
+                                SizedBox(
+                                  width: unit * row[c].$2 + (row[c].$2 - 1) * 6,
+                                  height: 44,
+                                  child: Builder(
+                                    builder: (context) {
+                                      final node = _keyNodes[idx++];
+                                      return OutlinedButton(
+                                        focusNode: node,
+                                        style: OutlinedButton.styleFrom(
+                                          padding: EdgeInsets.zero,
+                                          backgroundColor:
+                                              row[c].$3 == '@shift' && _shift
+                                              ? accent
+                                              : null,
+                                        ),
+                                        onFocusChange: (v) {
+                                          if (!v) return;
+                                          final ctx = node.context;
+                                          if (ctx == null) return;
+                                          WidgetsBinding.instance
+                                              .addPostFrameCallback((_) {
+                                                if (mounted && ctx.mounted) {
+                                                  Scrollable.ensureVisible(
+                                                    ctx,
+                                                    alignmentPolicy:
+                                                        ScrollPositionAlignmentPolicy
+                                                            .keepVisibleAtEnd,
+                                                    duration: const Duration(
+                                                      milliseconds: 120,
+                                                    ),
+                                                  );
+                                                }
+                                              });
+                                        },
+                                        onPressed: () => _pressKey(row[c].$3),
+                                        child: Text(
+                                          row[c].$3.startsWith('@')
+                                              ? row[c].$1
+                                              : (_shift
+                                                    ? row[c].$1.toUpperCase()
+                                                    : row[c].$1),
+                                          style: const TextStyle(fontSize: 17),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -5942,75 +6300,23 @@ class _AskPageState extends State<AskPage> {
     return PopScope(
       canPop: editing < 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && editing >= 0) setState(() => editing = -1);
+        if (!didPop && editing >= 0) _endEdit(save: false);
       },
       child: Scaffold(
         appBar: AppBar(backgroundColor: bg, title: Text(widget.title)),
         body: Center(
-          child: SingleChildScrollView(
-            child: SizedBox(
-              width: min(640.0, MediaQuery.of(context).size.width - 32),
-              child: editing >= 0
-                  ? Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.labels[editing],
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: editController,
-                            focusNode: editFocus,
-                            autofocus: true,
-                            obscureText:
-                                editing < widget.obscure.length &&
-                                widget.obscure[editing],
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => _saveEdit(),
-                            style: const TextStyle(fontSize: 20),
-                            decoration: InputDecoration(
-                              filled: true,
-                              fillColor: panel,
-                              border: OutlineInputBorder(
-                                borderSide: BorderSide(color: fg, width: 2),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderSide: BorderSide(color: accent, width: 3),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Digite com o teclado da TV. OK/Enter confirma o campo. Voltar cancela.',
-                            style: TextStyle(color: muted),
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              FilledButton.icon(
-                                onPressed: _saveEdit,
-                                icon: const Icon(Icons.check),
-                                label: const Text('Salvar campo'),
-                              ),
-                              const SizedBox(width: 12),
-                              OutlinedButton(
-                                onPressed: () => setState(() => editing = -1),
-                                child: const Text('Cancelar'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView(
-                      shrinkWrap: true,
+          child: SizedBox(
+            width: min(760.0, MediaQuery.of(context).size.width - 32),
+            height: MediaQuery.of(context).size.height - 96,
+            child: editing >= 0
+                ? _editingView()
+                : Focus(
+                    canRequestFocus: false,
+                    onKeyEvent: (_, event) => _matrixKeys(event, [
+                      for (final n in _fieldNodes) [(n, 10)],
+                      [(_confirmNode, 5), (_cancelNode, 5)],
+                    ]),
+                    child: ListView(
                       padding: const EdgeInsets.all(24),
                       children: [
                         Text(
@@ -6023,6 +6329,7 @@ class _AskPageState extends State<AskPage> {
                             padding: const EdgeInsets.only(bottom: 12),
                             child: FocusBox(
                               autofocus: i == 0,
+                              focusNode: _fieldNodes[i],
                               onTap: () => _startEdit(i),
                               child: Container(
                                 width: double.infinity,
@@ -6059,21 +6366,27 @@ class _AskPageState extends State<AskPage> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            FilledButton.icon(
-                              onPressed: () => Navigator.pop(context, values),
-                              icon: const Icon(Icons.check),
-                              label: const Text('Confirmar'),
+                            Expanded(
+                              child: FilledButton.icon(
+                                focusNode: _confirmNode,
+                                onPressed: () => Navigator.pop(context, values),
+                                icon: const Icon(Icons.check),
+                                label: const Text('Confirmar'),
+                              ),
                             ),
                             const SizedBox(width: 12),
-                            OutlinedButton(
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('Cancelar'),
+                            Expanded(
+                              child: OutlinedButton(
+                                focusNode: _cancelNode,
+                                onPressed: () => Navigator.pop(context),
+                                child: const Text('Cancelar'),
+                              ),
                             ),
                           ],
                         ),
                       ],
                     ),
-            ),
+                  ),
           ),
         ),
       ),
@@ -6920,19 +7233,39 @@ class _PlayerPageState extends State<PlayerPage> {
   );
   bool _triedAltFormat = false;
 
-  /// Formato de fluxo (ao vivo): Padrão mantém o link da lista;
-  /// MPEGTS/HLS troca só a extensão .ts/.m3u8. Se falhar, o erro
-  /// tenta o formato alternativo uma vez (fallback, sem loop).
+  /// Formato de fluxo: Padrão mantém o link da lista. MPEGTS/HLS
+  /// troca a extensão .ts/.m3u8 nos canais ao vivo e, quando a URL
+  /// é Xtream (/movie/ ou /series/), também no VOD. Se falhar, o
+  /// erro tenta uma vez o outro formato (ao vivo) ou o link
+  /// original da lista (VOD) — fallback único, sem loop.
   String _streamUrl(Item it, {bool alternate = false}) {
-    if (it.kind != Kind.live) return it.url;
-    var fmt = PlayerSettings.streamFormat;
-    if (alternate) fmt = fmt == 'hls' ? 'ts' : 'hls';
+    final fmt = PlayerSettings.streamFormat;
     if (fmt == 'padrao') return it.url;
-    final ext = fmt == 'hls' ? 'm3u8' : 'ts';
-    return it.url.replaceFirst(
-      RegExp(r'\.(ts|m3u8)(\?.*)?$', caseSensitive: false),
+    final lower = it.url.toLowerCase();
+    final isXtreamVod =
+        it.kind != Kind.live &&
+        (lower.contains('/movie/') || lower.contains('/series/'));
+    if (it.kind != Kind.live && !isXtreamVod) return it.url;
+    if (alternate && isXtreamVod) return it.url; // VOD: volta ao original
+    var use = fmt;
+    if (alternate) use = fmt == 'hls' ? 'ts' : 'hls';
+    final ext = use == 'hls' ? 'm3u8' : 'ts';
+    final q = it.url.indexOf('?');
+    final path = q >= 0 ? it.url.substring(0, q) : it.url;
+    final query = q >= 0 ? it.url.substring(q) : '';
+    final swapped = path.replaceFirst(
+      RegExp(
+        isXtreamVod ? r'\.(ts|m3u8|mp4|mkv|avi|mov)$' : r'\.(ts|m3u8)$',
+        caseSensitive: false,
+      ),
       '.$ext',
     );
+    if (swapped != path) return '$swapped$query';
+    // Xtream ao vivo sem extensão (/live/usuario/senha/id): acrescenta.
+    if (it.kind == Kind.live && lower.contains('/live/')) {
+      return '$path.$ext$query';
+    }
+    return it.url;
   }
 
   late final controller = VideoController(player);
@@ -7881,12 +8214,15 @@ class _PlayerPageState extends State<PlayerPage> {
   void _onError() {
     if (!mounted || _closing) return;
     _saveProgress(); // ponto exato antes de qualquer reconexão
-    if (isLive &&
-        PlayerSettings.streamFormat != 'padrao' &&
+    if (PlayerSettings.streamFormat != 'padrao' &&
         !_triedAltFormat &&
         _streamUrl(item, alternate: true) != _streamUrl(item)) {
       _triedAltFormat = true;
-      _say('Tentando outro formato de fluxo…');
+      _say(
+        isLive
+            ? 'Tentando outro formato de fluxo…'
+            : 'Tentando o link original da lista…',
+      );
       Future.delayed(const Duration(seconds: 1), () {
         if (mounted && !_closing) _open(item, resume: true);
       });
@@ -17004,16 +17340,9 @@ class _SettingsPageState extends State<SettingsPage> {
           _snack('Ordenação de canais salva.');
         }
       case 'formato-stream':
-        final v = await _choiceDialog('Formato do stream ao vivo', const [
-          ('padrao', 'Padrão (link da lista)'),
-          ('ts', 'MPEGTS (.ts)'),
-          ('hls', 'HLS (.m3u8)'),
-        ], PlayerSettings.streamFormat);
-        if (v != null) {
-          prefs.setString('stream_format', v);
-          setState(() => _draftFormat = v);
-          _snack('Formato salvo. Se falhar, o player tenta o outro.');
-        }
+        await _streamFormatDialog();
+      case 'player-interno':
+        await _playerSettingsDialog();
       case 'auto-update':
         setState(() {
           CinemaPrefs.setAutoCheck(!CinemaPrefs.autoCheck);
@@ -17064,6 +17393,177 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  /// Configurações > Formato de fluxo (como na referência):
+  /// Padrão / MPEGTS (.ts) / HLS (.m3u8), só grava em
+  /// "Salvar alterações"; "Voltar" descarta. Foco inicial na
+  /// opção atual, cima/baixo anda, OK marca.
+  Future<void> _streamFormatDialog() async {
+    var draft = PlayerSettings.streamFormat;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: panel,
+          title: const Text('Formato de fluxo'),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final o in const [
+                  ('padrao', 'Padrão'),
+                  ('ts', 'MPEGTS (.ts)'),
+                  ('hls', 'HLS (.m3u8)'),
+                ])
+                  ListTile(
+                    autofocus: o.$1 == draft,
+                    leading: Icon(
+                      o.$1 == draft
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    title: Text(o.$2),
+                    onTap: () => setLocal(() => draft = o.$1),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  'Vale para canais ao vivo e, quando a lista é '
+                  'Xtream, também para filmes e séries. Se o formato '
+                  'escolhido falhar, o player tenta o outro (ao vivo) '
+                  'ou o link original da lista (filmes/séries).',
+                  style: TextStyle(color: muted, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Salvar alterações'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      prefs.setString('stream_format', draft);
+      setState(() => _draftFormat = draft);
+      _snack('Formato de fluxo salvo. Vale nos próximos vídeos.');
+    }
+    _restoreSettingsFocus();
+  }
+
+  /// Configurações do player interno (como na referência):
+  /// decodificador hardware/software, limite de buffer, áudio
+  /// acelerado por hardware (OpenSL ES) e OpenGL. Tudo aplicado
+  /// de verdade no motor (libmpv) ao abrir o próximo vídeo, com
+  /// fallback seguro se o aparelho recusar alguma opção.
+  Future<void> _playerSettingsDialog() async {
+    var decoder = PlayerSettings.decoder;
+    var bufferMb = PlayerSettings.bufferLimitMb;
+    var audioHw = PlayerSettings.audioHardware;
+    var pixelGl = PlayerSettings.pixelOpenGl;
+    const bufferOptions = [8, 12, 16, 20, 24, 32];
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: panel,
+          title: const Text('Configurações do player'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final o in const [
+                    ('hardware', 'Decodificador por hardware'),
+                    ('software', 'Decodificador por software'),
+                  ])
+                    ListTile(
+                      autofocus: o.$1 == decoder,
+                      leading: Icon(
+                        o.$1 == decoder
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                      ),
+                      title: Text(o.$2),
+                      onTap: () => setLocal(() => decoder = o.$1),
+                    ),
+                  const SizedBox(height: 8),
+                  const Text('Limite de tamanho do buffer'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final mb in bufferOptions)
+                        ChoiceChip(
+                          label: Text('$mb MB'),
+                          selected: bufferMb == mb,
+                          onSelected: (_) => setLocal(() => bufferMb = mb),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: audioHw,
+                    onChanged: (v) => setLocal(() => audioHw = v ?? true),
+                    title: const Text(
+                      'Áudio acelerado por hardware (OpenSL ES)',
+                    ),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: pixelGl,
+                    onChanged: (v) => setLocal(() => pixelGl = v ?? false),
+                    title: const Text('OpenGL (formato de pixel OpenGL)'),
+                    subtitle: const Text(
+                      'Só ligue se a imagem sair com cores erradas.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Salvar alterações'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      prefs.setString('decoder', decoder);
+      prefs.setInt('buffer_limit_mb', bufferMb);
+      prefs.setBool('audio_hardware', audioHw);
+      prefs.setBool('pixel_opengl', pixelGl);
+      setState(() {
+        _draftDecoder = decoder;
+        _draftBufferMb = bufferMb;
+        _draftAudioHw = audioHw;
+        _draftPixelGl = pixelGl;
+      });
+      _snack('Configurações do player salvas. Valem nos próximos vídeos.');
+    }
+    _restoreSettingsFocus();
+  }
+
   Widget _settingsBlocks() {
     final blocks = <(String, IconData, String, String)>[
       (
@@ -17110,12 +17610,20 @@ class _SettingsPageState extends State<SettingsPage> {
       (
         'formato-stream',
         Icons.live_tv_outlined,
-        'Formato do stream',
+        'Formato de fluxo',
         switch (PlayerSettings.streamFormat) {
           'ts' => 'MPEGTS (.ts)',
           'hls' => 'HLS (.m3u8)',
           _ => 'Padrão da lista',
         },
+      ),
+      (
+        'player-interno',
+        Icons.play_circle_outline,
+        'Configurações do player',
+        PlayerSettings.decoder == 'software'
+            ? 'Software • buffer ${PlayerSettings.bufferLimitMb} MB'
+            : 'Hardware • buffer ${PlayerSettings.bufferLimitMb} MB',
       ),
       (
         'auto-update',
@@ -17363,9 +17871,9 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _choiceRow(
             'format',
-            'Formato de fluxo (ao vivo)',
-            'Padrão usa o link da lista. MPEGTS/HLS troca o formato '
-                'e, se falhar, tenta o outro sozinho.',
+            'Formato de fluxo',
+            'Padrão usa o link da lista. MPEGTS/HLS vale ao vivo e '
+                'no Xtream (filmes/séries), com fallback se falhar.',
             const [
               ('padrao', 'Padrão'),
               ('ts', 'MPEGTS (.ts)'),
@@ -17411,20 +17919,22 @@ class _SettingsPageState extends State<SettingsPage> {
             'Hardware é o recomendado no Fire TV. Software só se '
                 'algum canal travar a imagem.',
             const [
-              ('hardware', 'Hardware Decoder'),
-              ('software', 'Software Decoder'),
+              ('hardware', 'Decodificador por hardware'),
+              ('software', 'Decodificador por software'),
             ],
             _draftDecoder,
             (v) => _draftDecoder = v,
           ),
           _choiceRow(
             'buffer',
-            'Limite de buffer',
+            'Limite de tamanho do buffer',
             'Teto de memória do buffer. 20 é o equilíbrio do Lite.',
             const [
               ('8', '8 MB'),
               ('12', '12 MB'),
+              ('16', '16 MB'),
               ('20', '20 MB'),
+              ('24', '24 MB'),
               ('32', '32 MB'),
             ],
             '$_draftBufferMb',
@@ -17453,7 +17963,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: SwitchListTile(
                 focusNode: _node('pixel-gl'),
                 secondary: const Icon(Icons.brightness_6),
-                title: const Text('Formato de pixel OpenGL'),
+                title: const Text('OpenGL (formato de pixel OpenGL)'),
                 subtitle: Text(
                   'Só ligue se a imagem sair com cores erradas. '
                   'Desligado é o padrão seguro.',
@@ -17917,13 +18427,107 @@ class OnboardingPage extends StatefulWidget {
 class _OnboardingPageState extends State<OnboardingPage> {
   List<Profile> profiles = loadProfiles();
   List<Source> sources = loadSources();
+  // Controle 100% (Fire Stick, Android TV, TV Box): nós próprios
+  // e matriz de setas — um aperto = um botão, foco branco sempre
+  // visível, sem depender da travessia automática do Flutter.
+  final _profileNode = FocusNode();
+  final _chooseNode = FocusNode();
+  final _m3uNode = FocusNode();
+  final _xtreamNode = FocusNode();
+  final _qrNode = FocusNode();
+  final _enterNode = FocusNode();
+  DateTime? _lastArrowAt;
+
+  @override
+  void dispose() {
+    for (final n in [
+      _profileNode,
+      _chooseNode,
+      _m3uNode,
+      _xtreamNode,
+      _qrNode,
+      _enterNode,
+    ]) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  void _focusLater(FocusNode node) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) node.requestFocus();
+    });
+  }
+
+  List<List<FocusNode>> get _rows => [
+    [_profileNode, if (_hasProfile) _chooseNode],
+    [_m3uNode, _xtreamNode, _qrNode],
+    [_enterNode],
+  ];
+
+  KeyEventResult _handleArrows(KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final k = event.logicalKey;
+    final isArrow =
+        k == LogicalKeyboardKey.arrowUp ||
+        k == LogicalKeyboardKey.arrowDown ||
+        k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight;
+    if (!isArrow) return KeyEventResult.ignored;
+    final rows = _rows;
+    var row = -1, col = -1;
+    for (var r = 0; r < rows.length && row < 0; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        if (rows[r][c].hasFocus) {
+          row = r;
+          col = c;
+          break;
+        }
+      }
+    }
+    if (row < 0) {
+      // sem foco (voltou de outra tela): primeira seta foca o
+      // passo atual, nunca fica sem cursor
+      (_hasProfile && _hasList
+              ? _enterNode
+              : _hasProfile
+              ? _m3uNode
+              : _profileNode)
+          .requestFocus();
+      return KeyEventResult.handled;
+    }
+    final now = DateTime.now();
+    if (event is KeyRepeatEvent &&
+        _lastArrowAt != null &&
+        now.difference(_lastArrowAt!) < const Duration(milliseconds: 130)) {
+      return KeyEventResult.handled;
+    }
+    _lastArrowAt = now;
+    FocusNode? target;
+    if (k == LogicalKeyboardKey.arrowLeft) {
+      if (col > 0) target = rows[row][col - 1];
+    } else if (k == LogicalKeyboardKey.arrowRight) {
+      if (col + 1 < rows[row].length) target = rows[row][col + 1];
+    } else {
+      final nr = k == LogicalKeyboardKey.arrowUp ? row - 1 : row + 1;
+      if (nr >= 0 && nr < rows.length) {
+        target = rows[nr][col.clamp(0, rows[nr].length - 1)];
+      }
+    }
+    target?.requestFocus();
+    return KeyEventResult.handled;
+  }
 
   bool get _hasProfile => profiles.isNotEmpty;
   bool get _hasList => sources.any((e) => e.enabled);
 
   Future<void> _createProfile() async {
     final r = await ask(context, 'Seu perfil', ['Nome']);
-    if (r == null || r[0].trim().isEmpty || !mounted) return;
+    if (!mounted) return;
+    if (r == null || r[0].trim().isEmpty) {
+      _focusLater(_profileNode);
+      return;
+    }
     setState(() {
       profiles = [
         ...profiles,
@@ -17935,6 +18539,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ];
       saveProfiles(profiles);
     });
+    // perfil criado: foco já cai no próximo passo (adicionar lista)
+    _focusLater(_hasList ? _enterNode : _m3uNode);
   }
 
   Future<void> _addList(String action) async {
@@ -17947,6 +18553,17 @@ class _OnboardingPageState extends State<OnboardingPage> {
       profiles = loadProfiles();
       sources = loadSources();
     });
+    // voltou de adicionar lista: foco em Entrar (ou de volta no
+    // botão da lista, se cancelou sem adicionar)
+    _focusLater(
+      _hasList
+          ? _enterNode
+          : action == 'xtream'
+          ? _xtreamNode
+          : action == 'qr'
+          ? _qrNode
+          : _m3uNode,
+    );
   }
 
   void _enter() {
@@ -17968,121 +18585,132 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Image.asset(
-                'assets/logo.png',
-                height: 92,
-                fit: BoxFit.contain,
-                alignment: Alignment.centerLeft,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Bem-vindo ao Cinema em Casa',
-                style: TextStyle(fontSize: 36, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Primeira vez por aqui: coloque seu perfil e adicione '
-                'sua(s) lista(s). Pode adicionar várias e usar todas '
-                'ao mesmo tempo.',
-                style: TextStyle(color: muted, fontSize: 17, height: 1.4),
-              ),
-              const SizedBox(height: 28),
-              Text(
-                _hasProfile
-                    ? '✓ Perfil: ${profiles.map((e) => e.name).join(', ')}'
-                    : '1. Seu perfil',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
+      body: Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) => _handleArrows(event),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Image.asset(
+                  'assets/logo.png',
+                  height: 92,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.centerLeft,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  FilledButton.icon(
-                    autofocus: !_hasProfile,
-                    onPressed: _createProfile,
-                    icon: const Icon(Icons.person_add_outlined),
-                    label: Text(
-                      _hasProfile
-                          ? 'Adicionar outro perfil'
-                          : 'Criar meu perfil',
+                const SizedBox(height: 18),
+                const Text(
+                  'Bem-vindo ao Cinema em Casa',
+                  style: TextStyle(fontSize: 36, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Primeira vez por aqui: coloque seu perfil e adicione '
+                  'sua(s) lista(s). Pode adicionar várias e usar todas '
+                  'ao mesmo tempo.',
+                  style: TextStyle(color: muted, fontSize: 17, height: 1.4),
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  _hasProfile
+                      ? '✓ Perfil: ${profiles.map((e) => e.name).join(', ')}'
+                      : '1. Seu perfil',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    FilledButton.icon(
+                      focusNode: _profileNode,
+                      autofocus: !_hasProfile,
+                      onPressed: _createProfile,
+                      icon: const Icon(Icons.person_add_outlined),
+                      label: Text(
+                        _hasProfile
+                            ? 'Adicionar outro perfil'
+                            : 'Criar meu perfil',
+                      ),
                     ),
+                    if (_hasProfile)
+                      OutlinedButton.icon(
+                        focusNode: _chooseNode,
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const ProfilesPage(),
+                            ),
+                          );
+                          if (mounted) {
+                            setState(() => profiles = loadProfiles());
+                            _focusLater(_chooseNode);
+                          }
+                        },
+                        icon: const Icon(Icons.people_outline),
+                        label: const Text('Escolher perfil'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  _hasList
+                      ? '✓ Listas ativas: '
+                            '${sources.where((e) => e.enabled).map((e) => e.name).join(', ')}'
+                      : '2. Suas listas',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
                   ),
-                  if (_hasProfile)
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const ProfilesPage(),
-                          ),
-                        );
-                        if (mounted) {
-                          setState(() => profiles = loadProfiles());
-                        }
-                      },
-                      icon: const Icon(Icons.people_outline),
-                      label: const Text('Escolher perfil'),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    FilledButton.icon(
+                      focusNode: _m3uNode,
+                      autofocus: _hasProfile && !_hasList,
+                      onPressed: () => _addList('m3u'),
+                      icon: const Icon(Icons.playlist_add),
+                      label: const Text('Adicionar lista M3U'),
                     ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              Text(
-                _hasList
-                    ? '✓ Listas ativas: '
-                          '${sources.where((e) => e.enabled).map((e) => e.name).join(', ')}'
-                    : '2. Suas listas',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
+                    FilledButton.icon(
+                      focusNode: _xtreamNode,
+                      onPressed: () => _addList('xtream'),
+                      icon: const Icon(Icons.key),
+                      label: const Text('Adicionar Xtream Codes'),
+                    ),
+                    FilledButton.icon(
+                      focusNode: _qrNode,
+                      onPressed: () => _addList('qr'),
+                      icon: const Icon(Icons.qr_code),
+                      label: const Text('Cadastrar pelo celular (QR)'),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  FilledButton.icon(
-                    autofocus: _hasProfile && !_hasList,
-                    onPressed: () => _addList('m3u'),
-                    icon: const Icon(Icons.playlist_add),
-                    label: const Text('Adicionar lista M3U'),
+                const SizedBox(height: 36),
+                FilledButton.icon(
+                  focusNode: _enterNode,
+                  autofocus: _hasProfile && _hasList,
+                  onPressed: _enter,
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(
+                    _hasProfile && _hasList
+                        ? 'Entrar no Cinema em Casa'
+                        : 'Continuar mesmo assim',
                   ),
-                  FilledButton.icon(
-                    onPressed: () => _addList('xtream'),
-                    icon: const Icon(Icons.key),
-                    label: const Text('Adicionar Xtream Codes'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _addList('qr'),
-                    icon: const Icon(Icons.qr_code),
-                    label: const Text('Cadastrar pelo celular (QR)'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 36),
-              FilledButton.icon(
-                autofocus: _hasProfile && _hasList,
-                onPressed: _enter,
-                icon: const Icon(Icons.play_arrow),
-                label: Text(
-                  _hasProfile && _hasList
-                      ? 'Entrar no Cinema em Casa'
-                      : 'Continuar mesmo assim',
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
