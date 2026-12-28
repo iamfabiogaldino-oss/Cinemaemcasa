@@ -5855,8 +5855,12 @@ Widget onMenu(VoidCallback action, Widget child) => CallbackShortcuts(
 // Formulário pensado para controle remoto (Fire TV):
 // - o foco inicial fica no primeiro CAMPO (cartão), nunca preso num TextField;
 // - setas ↑/↓ navegam entre campos e botões, com borda branca bem visível;
-// - OK/Select no campo abre a edição (teclado do Fire TV);
-// - na edição, OK/Enter no teclado ou "Salvar campo" confirma; Voltar cancela a edição;
+// - OK/Select no campo abre a edição com o TECLADO DO APARELHO
+//   (sistema Fire TV/Android TV/TV Box), p/ digitar ou colar a
+//   lista copiada do celular pelo aplicativo Fire TV;
+// - dentro da edição dá p/ trocar pelo teclado próprio do app
+//   (escolha lembrada); Voltar fecha o teclado do sistema e, com
+//   ele fechado, cancela a edição sem prender o foco;
 // - Voltar na lista de campos fecha o formulário sem salvar.
 Future<List<String>?> ask(
   BuildContext context,
@@ -5900,18 +5904,27 @@ class _AskPageState extends State<AskPage> {
       i < widget.initial.length ? widget.initial[i] : '',
   ];
   int editing = -1;
-  // Teclado próprio na tela (nunca o teclado do sistema, que prende
-  // o controle no Fire Stick/TV Box): matriz de setas com nós
-  // próprios, um aperto = uma tecla, todas as fileiras alcançáveis
-  // (letras, números, símbolos de URL/senha, acentos, espaço,
-  // apagar, limpar, salvar e cancelar).
+  // Edição de campo com duas opções claras:
+  // 1) teclado DO APARELHO (padrão): campo nativo que abre o
+  //    teclado do sistema ao OK — é nele que o Fábio cola a lista
+  //    copiada do celular pelo aplicativo Fire TV;
+  // 2) teclado próprio do app (alternativa): matriz de setas com
+  //    nós próprios, um aperto = uma tecla, todas as fileiras
+  //    alcançáveis. A escolha fica salva p/ os próximos campos.
   String _draft = '';
   bool _shift = false;
+  bool _nativeKeyboard = true;
   DateTime? _lastArrowAt;
   final _fieldNodes = <FocusNode>[];
   final _confirmNode = FocusNode();
   final _cancelNode = FocusNode();
   final _keyScroll = ScrollController();
+  final _nativeController = TextEditingController();
+  final _nativeNode = FocusNode();
+  final _switchKeyboardNode = FocusNode();
+  final _pasteNode = FocusNode();
+  final _saveEditNode = FocusNode();
+  final _cancelEditNode = FocusNode();
 
   // (rótulo, largura em colunas, ação) — ação: caractere p/ digitar
   // ou @shift/@space/@del/@clear/@save/@cancel.
@@ -6002,6 +6015,28 @@ class _AskPageState extends State<AskPage> {
   @override
   void initState() {
     super.initState();
+    _nativeKeyboard = prefs.getBool('ask_native_keyboard') ?? true;
+    // No campo nativo, tratar antes dos atalhos internos do
+    // TextField: com o teclado do sistema fechado, seta p/ baixo
+    // sai p/ os botões e OK reabre o teclado. Com ele aberto,
+    // quem navega é o sistema (nada é interceptado).
+    _nativeNode.onKeyEvent = (node, event) {
+      if (event is KeyUpEvent || editing < 0 || !_nativeKeyboard) {
+        return KeyEventResult.ignored;
+      }
+      final ctx = node.context;
+      final imeOpen = ctx != null && MediaQuery.of(ctx).viewInsets.bottom > 0;
+      if (imeOpen) return KeyEventResult.ignored;
+      if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+        _switchKeyboardNode.requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (TvNav.isSelect(event.logicalKey)) {
+        _showNativeKeyboard();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
     for (var i = 0; i < widget.labels.length; i++) {
       _fieldNodes.add(FocusNode());
     }
@@ -6018,6 +6053,12 @@ class _AskPageState extends State<AskPage> {
     _confirmNode.dispose();
     _cancelNode.dispose();
     _keyScroll.dispose();
+    _nativeController.dispose();
+    _nativeNode.dispose();
+    _switchKeyboardNode.dispose();
+    _pasteNode.dispose();
+    _saveEditNode.dispose();
+    _cancelEditNode.dispose();
     super.dispose();
   }
 
@@ -6027,18 +6068,92 @@ class _AskPageState extends State<AskPage> {
     });
   }
 
+  void _syncNativeFromDraft() {
+    _nativeController.value = TextEditingValue(
+      text: _draft,
+      selection: TextSelection.collapsed(offset: _draft.length),
+    );
+  }
+
+  void _showNativeKeyboard() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || editing < 0 || !_nativeKeyboard) return;
+      _nativeNode.requestFocus();
+      // garante a abertura do teclado do sistema mesmo se o campo
+      // já tinha foco e o teclado foi fechado com Voltar
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    });
+  }
+
+  void _hideNativeKeyboard() {
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  }
+
+  void _switchKeyboard(bool native) {
+    if (_nativeKeyboard) _draft = _nativeController.text;
+    prefs.setBool('ask_native_keyboard', native);
+    setState(() {
+      _nativeKeyboard = native;
+      _shift = false;
+    });
+    if (native) {
+      _syncNativeFromDraft();
+      _showNativeKeyboard();
+    } else {
+      _hideNativeKeyboard();
+      _focusLater(_keyNodes[10]); // primeira letra (fileira do q)
+    }
+  }
+
+  Future<void> _pasteClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Nada para colar aqui. Copie no celular e cole pelo '
+            'teclado do aparelho (aplicativo Fire TV).',
+          ),
+        ),
+      );
+      _showNativeKeyboard();
+      return;
+    }
+    final sel = _nativeController.selection;
+    final current = _nativeController.text;
+    final start = sel.isValid
+        ? sel.start.clamp(0, current.length)
+        : current.length;
+    final end = sel.isValid
+        ? sel.end.clamp(start, current.length)
+        : current.length;
+    _draft = current.replaceRange(start, end, text);
+    _syncNativeFromDraft();
+    setState(() {});
+    _showNativeKeyboard();
+  }
+
   void _startEdit(int i) {
     setState(() {
       editing = i;
       _draft = values[i];
       _shift = false;
     });
-    // foco inicial na primeira letra (fileira do q)
-    _focusLater(_keyNodes[10]);
+    if (_nativeKeyboard) {
+      _syncNativeFromDraft();
+      _showNativeKeyboard();
+    } else {
+      // foco inicial na primeira letra (fileira do q)
+      _focusLater(_keyNodes[10]);
+    }
   }
 
   void _endEdit({required bool save}) {
     final i = editing;
+    if (_nativeKeyboard) _draft = _nativeController.text;
+    _hideNativeKeyboard();
     setState(() {
       if (save && i >= 0) values[i] = _draft.trim();
       editing = -1;
@@ -6148,9 +6263,163 @@ class _AskPageState extends State<AskPage> {
   }
 
   String _shown(int i) {
-    if (values[i].isEmpty) return 'OK para digitar';
+    if (values[i].isEmpty) return 'OK para digitar ou colar';
     if (i < widget.obscure.length && widget.obscure[i]) return '••••••';
     return values[i];
+  }
+
+  // Edição com o teclado DO APARELHO: campo nativo (TextField)
+  // focado ao abrir, então o sistema mostra o teclado da TV e o
+  // Fábio cola a lista copiada do celular pelo aplicativo Fire TV.
+  // Com o teclado aberto quem navega é o próprio sistema; ao
+  // fechar com Voltar, seta p/ baixo sai do campo p/ os botões
+  // (trocar de teclado, colar, salvar, cancelar) — sem prender.
+  Widget _nativeEditingView() {
+    final obscure = editing < widget.obscure.length && widget.obscure[editing];
+    final label = widget.labels[editing];
+    final isUrl =
+        label.toLowerCase().contains('servidor') ||
+        label.toLowerCase().contains('url') ||
+        label.toLowerCase().contains('link') ||
+        label.toLowerCase().contains('lista');
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        if (event is KeyUpEvent) return KeyEventResult.ignored;
+        final imeOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+        if (_nativeNode.hasFocus) {
+          // teclado do sistema aberto: ele é o dono das setas/OK
+          if (imeOpen) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+            _switchKeyboardNode.requestFocus();
+            return KeyEventResult.handled;
+          }
+          if (TvNav.isSelect(event.logicalKey)) {
+            _showNativeKeyboard();
+            return KeyEventResult.handled;
+          }
+          // esquerda/direita movem o cursor no texto
+          return KeyEventResult.ignored;
+        }
+        // botões abaixo do campo: cima volta p/ o campo, esquerda/
+        // direita andam entre eles, um aperto = um botão
+        return _matrixKeys(event, [
+          [(_nativeNode, 10)],
+          [
+            (_switchKeyboardNode, 3),
+            (_pasteNode, 2),
+            (_saveEditNode, 3),
+            (_cancelEditNode, 2),
+          ],
+        ]);
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _nativeController,
+              focusNode: _nativeNode,
+              autofocus: true,
+              obscureText: obscure,
+              maxLines: 1,
+              keyboardType: obscure
+                  ? TextInputType.visiblePassword
+                  : (isUrl ? TextInputType.url : TextInputType.text),
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              enableSuggestions: false,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              style: TextStyle(fontSize: 20, color: fg),
+              decoration: InputDecoration(
+                hintText: 'Digite ou cole aqui…',
+                hintStyle: TextStyle(color: muted),
+                filled: true,
+                fillColor: panel,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: accent, width: 2),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: muted, width: 1),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: accent, width: 2),
+                ),
+              ),
+              onChanged: (v) => _draft = v,
+              onSubmitted: (_) => _endEdit(save: true),
+              onTap: _showNativeKeyboard,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Teclado do aparelho: digite ou cole a lista copiada do '
+              'celular pelo aplicativo Fire TV. Voltar fecha o teclado; '
+              'com ele fechado, seta para baixo vai aos botões e OK '
+              'no campo abre o teclado de novo.',
+              style: TextStyle(color: muted, fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: OutlinedButton.icon(
+                    focusNode: _switchKeyboardNode,
+                    onPressed: () => _switchKeyboard(false),
+                    icon: const Icon(Icons.keyboard_alt_outlined),
+                    label: const Text('Teclado do app'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton.icon(
+                    focusNode: _pasteNode,
+                    onPressed: _pasteClipboard,
+                    icon: const Icon(Icons.content_paste),
+                    label: const Text('Colar'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 3,
+                  child: FilledButton.icon(
+                    focusNode: _saveEditNode,
+                    onPressed: () => _endEdit(save: true),
+                    icon: const Icon(Icons.check),
+                    label: const Text('Salvar campo'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton(
+                    focusNode: _cancelEditNode,
+                    onPressed: () => _endEdit(save: false),
+                    child: const Text('Cancelar'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _editingView() {
@@ -6179,7 +6448,10 @@ class _AskPageState extends State<AskPage> {
             return KeyEventResult.handled;
           }
         }
-        return _matrixKeys(event, _keyboardRows);
+        return _matrixKeys(event, [
+          [(_switchKeyboardNode, 10)],
+          ..._keyboardRows,
+        ]);
       },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
@@ -6211,10 +6483,23 @@ class _AskPageState extends State<AskPage> {
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              'Setas andam de tecla em tecla, OK digita. '
-              'Voltar cancela sem salvar.',
-              style: TextStyle(color: muted, fontSize: 13),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Teclado do app: setas andam de tecla em tecla, '
+                    'OK digita. Voltar cancela sem salvar.',
+                    style: TextStyle(color: muted, fontSize: 13),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  focusNode: _switchKeyboardNode,
+                  onPressed: () => _switchKeyboard(true),
+                  icon: const Icon(Icons.keyboard_outlined),
+                  label: const Text('Teclado do aparelho'),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Flexible(
@@ -6309,7 +6594,7 @@ class _AskPageState extends State<AskPage> {
             width: min(760.0, MediaQuery.of(context).size.width - 32),
             height: MediaQuery.of(context).size.height - 96,
             child: editing >= 0
-                ? _editingView()
+                ? (_nativeKeyboard ? _nativeEditingView() : _editingView())
                 : Focus(
                     canRequestFocus: false,
                     onKeyEvent: (_, event) => _matrixKeys(event, [
@@ -6320,7 +6605,7 @@ class _AskPageState extends State<AskPage> {
                       padding: const EdgeInsets.all(24),
                       children: [
                         Text(
-                          'Use as setas do controle para navegar e OK para editar cada campo.',
+                          'Use as setas do controle para navegar. OK num campo abre o teclado do aparelho, para digitar ou colar pelo celular; dentro da edição dá para trocar pelo teclado do app.',
                           style: TextStyle(color: muted),
                         ),
                         const SizedBox(height: 16),
