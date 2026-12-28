@@ -2865,7 +2865,7 @@ List<Item> _parseXtreamVod(_XtreamArgs a) {
           name: '${c['name'] ?? ''}',
           group: a.cats['${c['category_id']}'] ?? 'Filmes',
           url:
-              '${a.base}/movie/${a.user}/${a.pwd}/${c['stream_id']}.${c['container_extension'] ?? 'mp4'}',
+              '${a.base}/movie/${Uri.encodeComponent(a.user)}/${Uri.encodeComponent(a.pwd)}/${c['stream_id']}.${'${c['container_extension'] ?? ''}'.trim().isEmpty ? 'mp4' : '${c['container_extension']}'.trim()}',
           logo: '${c['stream_icon'] ?? ''}',
           kind: Kind.movie,
           rating: '${c['rating'] ?? ''}',
@@ -2914,7 +2914,8 @@ List<Item> _parseXtreamLive(_XtreamArgs a) {
         Item(
           name: '${c['name'] ?? ''}',
           group: a.cats['${c['category_id']}'] ?? 'Ao vivo',
-          url: '${a.base}/live/${a.user}/${a.pwd}/${c['stream_id']}.ts',
+          url:
+              '${a.base}/live/${Uri.encodeComponent(a.user)}/${Uri.encodeComponent(a.pwd)}/${c['stream_id']}.ts',
           logo: '${c['stream_icon'] ?? ''}',
           kind: Kind.live,
           epgId: '${c['epg_channel_id'] ?? ''}',
@@ -3045,13 +3046,15 @@ Future<List<Item>> loadXtreamEpisodes(Source s, String pwd, Item show) async {
   final episodes = (data['episodes'] ?? {}) as Map;
   episodes.forEach((seasonKey, list) {
     for (final ep in list as List) {
-      final ext = '${ep['container_extension'] ?? 'mp4'}';
+      final rawExt = '${ep['container_extension'] ?? ''}'.trim();
+      final ext = rawExt.isEmpty ? 'mp4' : rawExt;
       final info = (ep['info'] ?? {}) as Map;
       out.add(
         Item(
           name: '${ep['title'] ?? 'Episódio ${ep['episode_num']}'}',
           group: show.group,
-          url: '$base/series/${s.user}/$pwd/${ep['id']}.$ext',
+          url:
+              '$base/series/${Uri.encodeComponent(s.user)}/${Uri.encodeComponent(pwd)}/${ep['id']}.$ext',
           logo: '${info['movie_image'] ?? show.logo}',
           kind: Kind.series,
           series: cleanSeriesName(show.name),
@@ -4118,6 +4121,16 @@ class AppState {
   static Catalog? catalog;
   static int catalogVersion = 0;
   static final catalogVersionNotifier = ValueNotifier<int>(0);
+  // Histórico/progresso/favoritos mudam sem o catálogo mudar: as
+  // categorias Continuar/Vistos escutam esta versão p/ atualizar
+  // contagens e grade ao voltar do player/detalhes.
+  static int historyVersion = 0;
+  static final historyVersionNotifier = ValueNotifier<int>(0);
+  static void bumpHistoryVersion() {
+    historyVersion++;
+    historyVersionNotifier.value = historyVersion;
+  }
+
   // false quando a tela abriu pelo cache enxuto de abertura: a
   // lista completa ainda precisa baixar uma vez (senão categorias
   // ficam com poucos itens). true após download completo.
@@ -4221,6 +4234,7 @@ class AppState {
     _watched = null;
     playerFullscreen.value = false;
     playerPlaying.value = false;
+    bumpHistoryVersion();
     prefs.setString('last_profile_id', p.id);
   }
 
@@ -4275,6 +4289,7 @@ class AppState {
       f.add(it.contentId);
     }
     prefs.setStringList('favs_$pid', f.toList());
+    bumpHistoryVersion();
   }
 
   /// Descarta caches em memória de perfil (merge de conta/troca).
@@ -4286,6 +4301,7 @@ class AppState {
     _watched = null;
     _progressMs.clear();
     _rememberedCache.clear();
+    bumpHistoryVersion();
   }
 
   // gostei / não gostei por perfil: alimenta as recomendações
@@ -4501,6 +4517,7 @@ class AppState {
       watched.remove(it.contentId);
     }
     prefs.setStringList('watched_$pid', watched.toList());
+    bumpHistoryVersion();
   }
 
   static List<String>? _history;
@@ -4526,6 +4543,7 @@ class AppState {
       prefs.remove('durms2_${pid}_$k');
     }
     prefs.remove('contitem_${pid}_${_stableKey(it)}');
+    bumpHistoryVersion();
   }
 
   /// Apaga TODO o histórico do Continuar assistindo deste perfil
@@ -4545,6 +4563,7 @@ class AppState {
     }
     history.clear();
     prefs.remove('hist_$pid');
+    bumpHistoryVersion();
   }
 
   /// Limpa o histórico só de um tipo (canais/filmes/séries), pelo
@@ -4578,6 +4597,7 @@ class AppState {
       ..clear()
       ..addAll(keep);
     prefs.setStringList('hist_$pid', history);
+    bumpHistoryVersion();
   }
 
   /// Continuar assistindo de um tipo: um card por série, retomando
@@ -4592,7 +4612,7 @@ class AppState {
       if (CinemaPrefs.shouldHideItem(it)) continue;
       if (!seen.add(it.contentId)) continue;
       if (isWatched(it)) continue;
-      if (progressOf(it) <= 0) continue;
+      if (progressMsOf(it) <= 1000) continue;
       if (it.kind == Kind.series &&
           !seriesSeen.add(
             seriesKey(it.series.isNotEmpty ? it.series : it.name),
@@ -4635,6 +4655,11 @@ class AppState {
     h.insert(0, it.contentId);
     if (h.length > 60) h.removeRange(60, h.length);
     prefs.setStringList('hist_$pid', h);
+    // Episódio Xtream não está no catálogo agrupado (só a série):
+    // sem lembrar o item já na abertura, Vistos/Continuar perdiam
+    // o card se o vídeo falhasse ou o progresso ainda não gravasse.
+    rememberContinueItem(it);
+    bumpHistoryVersion();
   }
 
   // progresso preciso em milissegundos: continuar exatamente de onde
@@ -4676,6 +4701,7 @@ class AppState {
       'contitem_${pid}_${_stableKey(it)}',
       jsonEncode(it.toJson()),
     );
+    _rememberedCache['${pid}_${it.contentId}'] = it;
   }
 
   static final _rememberedCache = <String, Item?>{};
@@ -4720,6 +4746,7 @@ class AppState {
     }
     if (it.kind == Kind.series && isWatched(it)) setWatched(it, false);
     rememberContinueItem(it);
+    bumpHistoryVersion();
   }
 
   static void saveProgressMs(
@@ -4733,8 +4760,12 @@ class AppState {
       _progressMs['${pid}_${it.contentId}'] = (0, durationMs);
       prefs.remove('progms2_${pid}_${_stableKey(it)}');
       prefs.remove('progms2_${pid}_${_legacyKey(it)}');
-    } else if (positionMs > 3000) {
+      bumpHistoryVersion();
+    } else if (positionMs > 1000) {
       _progressMs['${pid}_${it.contentId}'] = (positionMs, durationMs);
+      if (_rememberedCache['${pid}_${it.contentId}']?.key != it.key) {
+        rememberContinueItem(it);
+      }
       final now = DateTime.now();
       // Memória a cada 2 s; disco no máx. a cada 15 s (pausa/fechar
       // forçam). Antes: 5 writes/2 s reescrevendo prefs de MBs.
@@ -7517,6 +7548,7 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
   bool _triedAltFormat = false;
+  bool _safePlayback = false; // recuperação: link original + mpv seguro
 
   /// Formato de fluxo: Padrão mantém o link da lista. MPEGTS/HLS
   /// troca a extensão .ts/.m3u8 nos canais ao vivo e, quando a URL
@@ -7524,6 +7556,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// erro tenta uma vez o outro formato (ao vivo) ou o link
   /// original da lista (VOD) — fallback único, sem loop.
   String _streamUrl(Item it, {bool alternate = false}) {
+    if (_safePlayback) return it.url.trim().replaceAll(' ', '%20');
     final fmt = PlayerSettings.streamFormat;
     if (fmt == 'padrao') return it.url;
     final lower = it.url.toLowerCase();
@@ -8026,7 +8059,7 @@ class _PlayerPageState extends State<PlayerPage> {
           if (mounted && _opening) setState(() => _opening = false);
         } else {
           _stableSince = null;
-          _saveProgress();
+          _saveProgress(forceWrite: true);
           _scheduleScreenRelease();
         }
       }),
@@ -8134,13 +8167,17 @@ class _PlayerPageState extends State<PlayerPage> {
 
         await safe(
           'hwdec',
-          PlayerSettings.decoder == 'software' ? 'no' : 'auto-safe',
+          _safePlayback || PlayerSettings.decoder != 'software'
+              ? 'auto-safe'
+              : 'no',
         );
         await safe(
           'ao',
-          PlayerSettings.audioHardware ? 'opensles' : 'audiotrack',
+          !_safePlayback && PlayerSettings.audioHardware
+              ? 'opensles'
+              : 'audiotrack',
         );
-        if (PlayerSettings.pixelOpenGl) {
+        if (!_safePlayback && PlayerSettings.pixelOpenGl) {
           await safe('vo', 'gpu');
           await safe('gpu-api', 'opengl');
         }
@@ -8445,6 +8482,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _lastOpenedKey = it.key;
       _qualityFallbacks = 0;
       _triedAltFormat = false;
+      _safePlayback = false;
       // título novo: legenda volta desligada (reabrir o mesmo título
       // por erro/qualidade mantém a escolha feita na reprodução)
       _subUserPicked = false;
@@ -8453,16 +8491,56 @@ class _PlayerPageState extends State<PlayerPage> {
     // desce a qualidade se houver faixa menor, senão cai p/ o erro
     // com "Tentar de novo" (sem girar para sempre)
     _openWatchdog?.cancel();
-    _openWatchdog = Timer(const Duration(seconds: 30), () {
+    _openWatchdog = Timer(const Duration(seconds: 20), () {
       if (!mounted || _closing || token != _openToken) return;
       if (_opening && !player.state.playing && !error) {
         if (!_fallbackQuality('abertura demorou demais')) _onError();
       }
     });
+    final url = _streamUrl(it, alternate: _triedAltFormat).trim();
+    if (url.isEmpty) {
+      // Série Xtream sem episódio carregado chegava aqui com URL
+      // vazia e o play parecia não carregar: busca episódios e abre
+      // o episódio de retomada/primeiro, sem girar para sempre.
+      await _ensureEpisodes();
+      if (!mounted || token != _openToken) return;
+      Item? ep;
+      for (final e in episodesAll) {
+        if (e.url.trim().isNotEmpty &&
+            AppState.progressMsOf(e) > 1000 &&
+            !AppState.isWatched(e)) {
+          ep = e;
+          break;
+        }
+      }
+      ep ??= episodesAll.where((e) => e.url.trim().isNotEmpty).firstOrNull;
+      if (ep != null) {
+        item = ep;
+        AppState.pushHistory(ep);
+        queue = _buildQueue();
+        await _open(ep, resume: true);
+        return;
+      }
+      if (mounted) setState(() => error = true);
+      return;
+    }
+    // Configuração do mpv termina antes de abrir (com teto): abrir
+    // em paralelo fazia decoder/áudio mudarem no meio da abertura.
+    try {
+      await _configureMpv().timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    if (!mounted || token != _openToken || _closing) return;
     await player.open(
       Media(
-        _streamUrl(it, alternate: _triedAltFormat),
+        url.replaceAll(' ', '%20'),
         start: startMs > 3000 ? Duration(milliseconds: startMs) : null,
+        httpHeaders: const {
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 11; Fire TV) '
+              'AppleWebKit/537.36 (KHTML, like Gecko) '
+              'Chrome/120.0 Safari/537.36',
+          'Accept': '*/*',
+        },
       ),
     );
     if (!mounted || token != _openToken) return;
@@ -8498,7 +8576,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _onError() {
     if (!mounted || _closing) return;
-    _saveProgress(); // ponto exato antes de qualquer reconexão
+    _saveProgress(forceWrite: true); // ponto exato antes de reconectar
     if (PlayerSettings.streamFormat != 'padrao' &&
         !_triedAltFormat &&
         _streamUrl(item, alternate: true) != _streamUrl(item)) {
@@ -8510,6 +8588,19 @@ class _PlayerPageState extends State<PlayerPage> {
       );
       Future.delayed(const Duration(seconds: 1), () {
         if (mounted && !_closing) _open(item, resume: true);
+      });
+      return;
+    }
+    if (!_safePlayback) {
+      // Formato/configuração avançada pode travar a abertura em
+      // alguns servidores/aparelhos: uma recuperação com o link
+      // original da lista, decoder seguro e áudio padrão.
+      _safePlayback = true;
+      _say('Tentando abrir de forma segura…');
+      Future.delayed(const Duration(seconds: 1), () {
+        if (mounted && !_closing) {
+          _open(item, resume: true, resumeMs: _lastKnownPosMs);
+        }
       });
       return;
     }
@@ -8843,7 +8934,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_closing || !mounted) return;
     _closing = true;
     PlayerRouteGuard.markTransition();
-    _saveProgress();
+    _saveProgress(forceWrite: true);
     _teardownOverlays();
     saveTimer?.cancel();
     playerPlaying.value = false;
@@ -11779,7 +11870,7 @@ class _DetailPageState extends State<DetailPage> {
                                                       ),
                                                     ),
                                               ),
-                                              onPressed: () {
+                                              onPressed: () async {
                                                 if (!isSeries) {
                                                   _play(it, const []);
                                                 } else if (continueEp != null) {
@@ -11789,6 +11880,29 @@ class _DetailPageState extends State<DetailPage> {
                                                         .skip(continueIdx + 1)
                                                         .toList(),
                                                   );
+                                                } else {
+                                                  // Episódios ainda não
+                                                  // carregaram/falharam:
+                                                  // busca de novo em vez
+                                                  // de o play não fazer nada.
+                                                  await _load();
+                                                  if (!mounted) return;
+                                                  if (episodes.isNotEmpty) {
+                                                    _play(
+                                                      episodes.first,
+                                                      episodes.skip(1).toList(),
+                                                    );
+                                                  } else {
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text(
+                                                          'Não consegui carregar os episódios. Confira a lista e tente de novo.',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
                                                 }
                                               },
                                               icon: const Icon(
@@ -12658,7 +12772,8 @@ class _BrowsePageState extends State<BrowsePage> {
   List<Item> _shownCache = const [];
 
   String get _sig =>
-      '${CinemaPrefs.parentalEnabled}|'
+      '${CinemaPrefs.parentalEnabled}|${AppState.pid}|'
+      '${AppState.historyVersion}|'
       '${widget.kind == null ? '' : CinemaPrefs.hiddenCategories(widget.kind!).join(',')}';
 
   void _ensureCounts() {
@@ -12737,7 +12852,7 @@ class _BrowsePageState extends State<BrowsePage> {
   List<Item> get _shown {
     _ensureCounts();
     final key =
-        '${AppState.catalogVersion}|$_sig|$_catId|$_sortMode|${widget.title}';
+        '${AppState.catalogVersion}|$_sig|$_catId|$_sortMode|${widget.title}|${AppState.historyVersion}';
     if (_shownKey == key) return _shownCache;
     _shownKey = key;
     final raw = _rawShown();
@@ -12822,6 +12937,7 @@ class _BrowsePageState extends State<BrowsePage> {
     }
     if (!_hasCategories && _shown.isEmpty) _zone = 3;
     AppState.catalogVersionNotifier.addListener(_onCatalogChanged);
+    AppState.historyVersionNotifier.addListener(_onCatalogChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_catIdx > 0) _scrollCatTo(_catIdx);
@@ -12833,6 +12949,7 @@ class _BrowsePageState extends State<BrowsePage> {
   @override
   void dispose() {
     AppState.catalogVersionNotifier.removeListener(_onCatalogChanged);
+    AppState.historyVersionNotifier.removeListener(_onCatalogChanged);
     for (final n in _menuNodes) {
       n.dispose();
     }
@@ -14299,11 +14416,29 @@ class _SearchPageState extends State<SearchPage> {
 
   void _revealKey(BuildContext ctx) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !ctx.mounted) return;
-      // rolagem mínima: só move se a tecla estiver fora da área
-      Scrollable.ensureVisible(
-        ctx,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      if (!mounted || !ctx.mounted || !_keyScroll.hasClients) return;
+      final box = ctx.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      final viewport = Scrollable.of(ctx).context.findRenderObject();
+      if (viewport is! RenderBox || !viewport.hasSize) return;
+      // Rolagem mínima nos DOIS sentidos: se a tecla focada ficou
+      // acima da área visível (subindo de volta), rola para cima;
+      // se ficou abaixo, rola para baixo. O ensureVisible antigo
+      // (keepVisibleAtEnd) só revelava descendo — as letras de
+      // cima não voltavam a aparecer.
+      final keyTop = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      final keyBottom = keyTop + box.size.height;
+      final viewH = viewport.size.height;
+      final pos = _keyScroll.position;
+      double? target;
+      if (keyTop < 0) {
+        target = pos.pixels + keyTop - 4;
+      } else if (keyBottom > viewH) {
+        target = pos.pixels + (keyBottom - viewH) + 4;
+      }
+      if (target == null) return;
+      _keyScroll.animateTo(
+        target.clamp(pos.minScrollExtent, pos.maxScrollExtent),
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOutCubic,
       );
@@ -14429,15 +14564,15 @@ class _SearchPageState extends State<SearchPage> {
                   SizedBox(
                     width: MediaQuery.of(context).size.width < 900 ? 280 : 330,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(tvSafeX, 16, 12, 16),
+                      padding: const EdgeInsets.fromLTRB(tvSafeX, 12, 12, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
+                              horizontal: 12,
+                              vertical: 9,
                             ),
                             decoration: BoxDecoration(
                               color: panel,
@@ -14447,98 +14582,107 @@ class _SearchPageState extends State<SearchPage> {
                               query.isEmpty ? 'Digite para buscar...' : query,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 20),
+                              style: const TextStyle(fontSize: 18),
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           Text(
                             searchingRemote
                                 ? 'Buscando também por ator, diretor e gênero…'
                                 : 'Busque por título, ator, diretor ou gênero.',
-                            style: TextStyle(color: muted, fontSize: 13),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: muted, fontSize: 12),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
                             AppState.catalogStatusLabel,
-                            style: TextStyle(color: muted, fontSize: 13),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: muted, fontSize: 12),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
                           Expanded(
-                            child: Focus(
-                              canRequestFocus: false,
-                              onKeyEvent: (_, event) => _handleKeyArrow(event),
-                              child: SingleChildScrollView(
-                                controller: _keyScroll,
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    final cols = constraints.maxWidth >= 260
-                                        ? 6
-                                        : 5;
-                                    _keyCols = cols;
-                                    final keyW =
-                                        (constraints.maxWidth -
-                                            (cols - 1) * 6) /
-                                        cols;
-                                    final cells = _keyCells(cols);
-                                    final rowCount = cells.last.$1 + 1;
-                                    Widget keyButton(int i) {
-                                      final span = cells[i].$3;
-                                      final w = keyW * span + (span - 1) * 6;
-                                      final isSpace =
-                                          i < keys.length && keys[i] == ' ';
-                                      return SizedBox(
-                                        width: w,
-                                        height: 42,
-                                        child: OutlinedButton(
-                                          focusNode: _keyNodes[i],
-                                          autofocus: i == 0,
-                                          style: OutlinedButton.styleFrom(
-                                            padding: EdgeInsets.zero,
-                                          ),
-                                          onFocusChange: (v) {
-                                            if (v) {
-                                              _revealKey(
-                                                _keyNodes[i].context ?? context,
-                                              );
-                                            }
-                                          },
-                                          onPressed: () {
-                                            if (i < keys.length) {
-                                              _setQuery(query + keys[i]);
-                                            } else if (i == keys.length) {
-                                              _setQuery(
-                                                query.isEmpty
-                                                    ? ''
-                                                    : query.substring(
-                                                        0,
-                                                        query.length - 1,
-                                                      ),
-                                              );
-                                            } else {
-                                              _setQuery('');
-                                            }
-                                          },
-                                          child: i < keys.length
-                                              ? Text(isSpace ? '␣' : keys[i])
-                                              : i == keys.length
-                                              ? const Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Icon(
-                                                      Icons.backspace,
-                                                      size: 18,
-                                                    ),
-                                                    SizedBox(width: 4),
-                                                    Text('Apagar'),
-                                                  ],
-                                                )
-                                              : const Text('Limpar'),
-                                        ),
-                                      );
-                                    }
+                            child: LayoutBuilder(
+                              builder: (context, viewport) {
+                                final cols = viewport.maxWidth >= 260 ? 6 : 5;
+                                _keyCols = cols;
+                                const gap = 5.0;
+                                final keyW =
+                                    (viewport.maxWidth - (cols - 1) * gap) /
+                                    cols;
+                                final cells = _keyCells(cols);
+                                final rowCount = cells.last.$1 + 1;
+                                // Tecla dimensionada pela altura que sobra:
+                                // o teclado inteiro cabe na tela (1080p e
+                                // também na altura lógica menor do Fire
+                                // TV) sem precisar rolar. Só em tela muito
+                                // baixa ele rola — e aí _revealKey revela
+                                // a tecla focada nos dois sentidos.
+                                final keyH =
+                                    ((viewport.maxHeight -
+                                                (rowCount - 1) * gap) /
+                                            rowCount)
+                                        .clamp(28.0, 42.0);
+                                Widget keyButton(int i) {
+                                  final span = cells[i].$3;
+                                  final w = keyW * span + (span - 1) * gap;
+                                  final isSpace =
+                                      i < keys.length && keys[i] == ' ';
+                                  return SizedBox(
+                                    width: w,
+                                    height: keyH,
+                                    child: OutlinedButton(
+                                      focusNode: _keyNodes[i],
+                                      autofocus: i == 0,
+                                      style: OutlinedButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                      ),
+                                      onFocusChange: (v) {
+                                        final ctx = _keyNodes[i].context;
+                                        if (v && ctx != null) {
+                                          _revealKey(ctx);
+                                        }
+                                      },
+                                      onPressed: () {
+                                        if (i < keys.length) {
+                                          _setQuery(query + keys[i]);
+                                        } else if (i == keys.length) {
+                                          _setQuery(
+                                            query.isEmpty
+                                                ? ''
+                                                : query.substring(
+                                                    0,
+                                                    query.length - 1,
+                                                  ),
+                                          );
+                                        } else {
+                                          _setQuery('');
+                                        }
+                                      },
+                                      child: i < keys.length
+                                          ? Text(isSpace ? '␣' : keys[i])
+                                          : i == keys.length
+                                          ? const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.backspace, size: 18),
+                                                SizedBox(width: 4),
+                                                Text('Apagar'),
+                                              ],
+                                            )
+                                          : const Text('Limpar'),
+                                    ),
+                                  );
+                                }
 
-                                    return Column(
+                                return Focus(
+                                  canRequestFocus: false,
+                                  onKeyEvent: (_, event) =>
+                                      _handleKeyArrow(event),
+                                  child: SingleChildScrollView(
+                                    controller: _keyScroll,
+                                    child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
@@ -14554,19 +14698,19 @@ class _SearchPageState extends State<SearchPage> {
                                                   if (cells[i].$2 > 0 &&
                                                       i > 0 &&
                                                       cells[i - 1].$1 == r)
-                                                    const SizedBox(width: 6),
+                                                    const SizedBox(width: gap),
                                                   keyButton(i),
                                                 ],
                                             ],
                                           ),
                                           if (r < rowCount - 1)
-                                            const SizedBox(height: 6),
+                                            const SizedBox(height: gap),
                                         ],
                                       ],
-                                    );
-                                  },
-                                ),
-                              ),
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ),
                         ],
