@@ -201,6 +201,93 @@ class PlayerRouteObserver extends NavigatorObserver {
 /// para não disputar CPU/rede com o player no Fire TV Lite.
 final playerPlaying = ValueNotifier<bool>(false);
 
+/// Tela sempre ativa enquanto o Cinema em Casa está em primeiro plano:
+/// nem a Home/catálogo nem o player caem no protetor de tela/standby
+/// do Fire TV, Android TV ou TV Box. Ao sair do app (Home do aparelho,
+/// outro app ou fechamento), a trava é liberada e o aparelho volta a
+/// seguir o tempo de espera configurado nele.
+///
+/// São duas travas juntas porque o Fire OS nem sempre respeita só uma:
+/// `wakelock_plus` + canal nativo (`FLAG_KEEP_SCREEN_ON` e wake lock de
+/// tela no MainActivity, com permissão WAKE_LOCK no manifesto). A
+/// renovação a cada minuto impede o vencimento da aquisição nativa.
+class ScreenAwake with WidgetsBindingObserver {
+  ScreenAwake._();
+  static final ScreenAwake instance = ScreenAwake._();
+  static const _channel = MethodChannel('cinema_em_casa/screen');
+
+  bool _started = false;
+  bool _foreground = true;
+  Timer? _renewTimer;
+  Future<void> _queue = Future<void>.value();
+
+  void start() {
+    if (_started) {
+      keepAwake();
+      return;
+    }
+    _started = true;
+    WidgetsBinding.instance.addObserver(this);
+    _set(true);
+  }
+
+  /// Reafirma a trava (abertura do player, reprodução, buffering).
+  /// Nunca libera: quem libera é só a saída do app do primeiro plano.
+  void keepAwake() {
+    if (!_started) {
+      start();
+    } else if (_foreground) {
+      _set(true);
+    }
+  }
+
+  void _set(bool enabled) {
+    _renewTimer?.cancel();
+    _renewTimer = null;
+    if (enabled) {
+      _renewTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (_foreground) _set(true);
+      });
+    }
+    // Serializa ligar/desligar: uma liberação ao sair do app nunca é
+    // ultrapassada por uma reafirmação anterior ainda em andamento.
+    _queue = _queue.then((_) => _apply(enabled)).catchError((_) {});
+    unawaited(_queue);
+  }
+
+  Future<void> _apply(bool enabled) async {
+    try {
+      if (enabled) {
+        await WakelockPlus.enable();
+      } else {
+        await WakelockPlus.disable();
+      }
+    } catch (_) {}
+    try {
+      await _channel.invokeMethod<void>('setKeepScreenOn', <String, bool>{
+        'enabled': enabled,
+      });
+    } catch (_) {
+      // APK antigo sem o canal nativo: o wakelock acima continua valendo.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      _set(true);
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      _set(false);
+    }
+    // inactive (teclado do aparelho, diálogo do sistema) mantém a
+    // trava: o app continua visível e não deve apagar no meio do uso.
+  }
+}
+
 /// Trava única das transições do player. Impede abertura dupla pelo
 /// mesmo OK (foco residual de Home/detalhes), reabertura imediata
 /// após fechar e alternância player <-> ficha por eventos repetidos
@@ -7836,10 +7923,9 @@ class _PlayerPageState extends State<PlayerPage> {
   DateTime _lastPosCheck = DateTime.fromMillisecondsSinceEpoch(0);
   bool nextCancelled = false;
   Timer? hideTimer, saveTimer, countdownTimer;
-  // Fire OS pode entrar na espera mesmo com o wakelock comum se a
-  // janela perder a flag; reforçamos pelo canal nativo enquanto toca
-  // e liberamos depois de pausa longa ou ao fechar o player.
-  static const _screenChannel = MethodChannel('cinema_em_casa/screen');
+  // A tela fica ativa no app inteiro em primeiro plano (ScreenAwake);
+  // o player só reafirma a trava. Pausar ou fechar o vídeo NÃO libera:
+  // voltar p/ Home/catálogo continua sem protetor de tela/standby.
   Timer? _screenAwakeTimer;
   Timer? _screenReleaseTimer;
   bool _screenAwake = false;
@@ -7900,61 +7986,34 @@ class _PlayerPageState extends State<PlayerPage> {
     return _sortedEps(widget.queue.where((e) => e.key != item.key).toList());
   }
 
-  Future<void> _applyScreenAwake(bool awake) async {
+  void _applyScreenAwake(bool awake) {
     _screenAwake = awake;
-    try {
-      if (awake) {
-        await WakelockPlus.enable();
-      } else {
-        await WakelockPlus.disable();
-      }
-    } catch (_) {}
-    try {
-      await _screenChannel.invokeMethod<void>('setKeepScreenOn', <String, bool>{
-        'enabled': awake,
-      });
-    } catch (_) {
-      // APK antigo sem o canal nativo: o wakelock acima continua valendo.
-    }
+    if (awake) ScreenAwake.instance.keepAwake();
+    // awake == false aqui é só pausa/fechamento do player: a trava do
+    // app em primeiro plano continua valendo (ver ScreenAwake).
   }
 
   void _keepScreenAwake() {
     if (_closing) return;
     _screenReleaseTimer?.cancel();
     _screenReleaseTimer = null;
-    unawaited(_applyScreenAwake(true));
+    _applyScreenAwake(true);
     _screenAwakeTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
       if (_closing || !_screenAwake) return;
       if (player.state.playing ||
           _opening ||
           _buffering ||
           nextCountdown >= 0) {
-        unawaited(_applyScreenAwake(true));
+        _applyScreenAwake(true);
       }
     });
   }
 
   void _scheduleScreenRelease() {
-    if (_closing ||
-        player.state.playing ||
-        _opening ||
-        _buffering ||
-        nextCountdown >= 0) {
-      return;
-    }
+    // Sem liberação por pausa: a tela continua ativa enquanto o app
+    // estiver em primeiro plano, mesmo com o vídeo pausado.
     _screenReleaseTimer?.cancel();
-    _screenReleaseTimer = Timer(const Duration(minutes: 10), () {
-      if (_closing ||
-          player.state.playing ||
-          _opening ||
-          _buffering ||
-          nextCountdown >= 0) {
-        return;
-      }
-      _screenAwakeTimer?.cancel();
-      _screenAwakeTimer = null;
-      unawaited(_applyScreenAwake(false));
-    });
+    _screenReleaseTimer = null;
   }
 
   void _releaseScreenAwake() {
@@ -7962,7 +8021,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _screenAwakeTimer = null;
     _screenReleaseTimer?.cancel();
     _screenReleaseTimer = null;
-    unawaited(_applyScreenAwake(false));
+    _applyScreenAwake(false);
   }
 
   @override
@@ -19547,6 +19606,9 @@ class _SparklePainter extends CustomPainter {
 // ---------------- app ----------------
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Tela ativa desde a abertura, sem protetor de tela/standby
+  // enquanto o app estiver em primeiro plano.
+  ScreenAwake.instance.start();
   // Fire TV Lite: cache de imagens bem enxuto (cards menores e
   // decode limitado; Hero/detalhes no máximo 960x540).
   PaintingBinding.instance.imageCache.maximumSize = 48;
