@@ -52,33 +52,33 @@ class AppType {
   static const secondaryWeight = FontWeight.w500;
 
   static TextStyle heroTitle() => const TextStyle(
-    fontSize: heroTitleSize,
-    height: 1.08,
-    fontWeight: titleWeight,
-    color: Colors.white,
-  );
+        fontSize: heroTitleSize,
+        height: 1.08,
+        fontWeight: titleWeight,
+        color: Colors.white,
+      );
   static TextStyle detailTitle() => const TextStyle(
-    fontSize: detailTitleSize,
-    height: 1.08,
-    fontWeight: titleWeight,
-    color: Colors.white,
-  );
+        fontSize: detailTitleSize,
+        height: 1.08,
+        fontWeight: titleWeight,
+        color: Colors.white,
+      );
   static TextStyle overlayMetadata() => TextStyle(
-    fontSize: metadataSize,
-    fontWeight: metadataWeight,
-    color: Colors.white.withValues(alpha: 0.78),
-  );
+        fontSize: metadataSize,
+        fontWeight: metadataWeight,
+        color: Colors.white.withValues(alpha: 0.78),
+      );
   static TextStyle overlaySynopsis() => TextStyle(
-    fontSize: synopsisSize,
-    height: 1.35,
-    fontWeight: synopsisWeight,
-    color: Colors.white.withValues(alpha: 0.86),
-  );
+        fontSize: synopsisSize,
+        height: 1.35,
+        fontWeight: synopsisWeight,
+        color: Colors.white.withValues(alpha: 0.86),
+      );
   static TextStyle rowTitle(Color color) => TextStyle(
-    fontSize: rowTitleSize,
-    fontWeight: rowTitleWeight,
-    color: color,
-  );
+        fontSize: rowTitleSize,
+        fontWeight: rowTitleWeight,
+        color: color,
+      );
 }
 
 /// Tema único do Cinema em Casa (sem seletor manual nem persistência
@@ -270,6 +270,18 @@ class ScreenAwake with WidgetsBindingObserver {
     } catch (_) {
       // APK antigo sem o canal nativo: o wakelock acima continua valendo.
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    // Fire TV Lite sob pressão: solta imagens/fila/metadados antes
+    // que o sistema mate o processo (fechando sozinho).
+    try {
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+    } catch (_) {}
+    EnrichmentQueue.dropPending();
+    MetadataCache.trimMemory();
   }
 
   @override
@@ -528,14 +540,16 @@ class CinemaPrefs {
   }
 
   static List<Item> visibleItems(List<Item> list) => [
-    for (final it in list)
-      if (!shouldHideItem(it)) it,
-  ];
+        for (final it in list)
+          if (!shouldHideItem(it)) it,
+      ];
 
   static List<String> visibleGroups(Kind kind, List<String> groups) => [
-    for (final g in groups)
-      if (!isHiddenCategory(kind, g) && !(parentalEnabled && isAdultText(g))) g,
-  ];
+        for (final g in groups)
+          if (!isHiddenCategory(kind, g) &&
+              !(parentalEnabled && isAdultText(g)))
+            g,
+      ];
 
   /// Densidade da grade de pôsteres: compacta | normal | grande.
   static String get gridDensity => prefs.getString('grid_density') ?? 'normal';
@@ -559,11 +573,11 @@ class CinemaPrefs {
       prefs.getString('device_type') ?? 'automatico';
   static void setDeviceType(String v) => prefs.setString('device_type', v);
   static String get deviceTypeLabel => switch (deviceType) {
-    'firetv' => 'Fire TV',
-    'androidtv' => 'Android TV',
-    'tvbox' => 'TV Box',
-    _ => 'Automático',
-  };
+        'firetv' => 'Fire TV',
+        'androidtv' => 'Android TV',
+        'tvbox' => 'TV Box',
+        _ => 'Automático',
+      };
 
   /// Conferência automática: catálogo/EPG do provedor + versão nova
   /// do aplicativo. Desligada, nada é conferido sozinho.
@@ -579,9 +593,9 @@ class CinemaPrefs {
     final meta = MetadataCache.forItem(it);
     final fromMeta =
         double.tryParse((meta?.rating ?? '').replaceAll(',', '.')) ??
-        double.tryParse((meta?.tmdbRating ?? '').replaceAll(',', '.')) ??
-        double.tryParse((meta?.imdb ?? '').split('/').first) ??
-        0;
+            double.tryParse((meta?.tmdbRating ?? '').replaceAll(',', '.')) ??
+            double.tryParse((meta?.imdb ?? '').split('/').first) ??
+            0;
     return fromMeta;
   }
 
@@ -606,8 +620,7 @@ String validCoverUrl(String? raw) {
   if (url.isEmpty || url.toLowerCase() == 'null') return '';
   if (url.startsWith('//')) url = 'https:$url';
   final uri = Uri.tryParse(url);
-  final ok =
-      uri != null &&
+  final ok = uri != null &&
       (uri.scheme == 'http' || uri.scheme == 'https') &&
       uri.host.isNotEmpty &&
       !url.contains(' ');
@@ -809,26 +822,27 @@ class Item {
     String? plot,
     String? rating,
     String? imdbId,
-  }) => Item(
-    name: name,
-    group: group,
-    url: url,
-    logo: logo ?? this.logo,
-    kind: kind,
-    series: series,
-    season: season,
-    episode: episode,
-    plot: plot ?? this.plot,
-    rating: rating ?? this.rating,
-    epgId: epgId,
-    xtreamSeriesId: xtreamSeriesId,
-    added: added,
-    imdbId: imdbId ?? this.imdbId,
-    backdrop: backdrop ?? this.backdrop,
-    sourceId: sourceId,
-    catchupDays: catchupDays,
-    catchupSource: catchupSource,
-  );
+  }) =>
+      Item(
+        name: name,
+        group: group,
+        url: url,
+        logo: logo ?? this.logo,
+        kind: kind,
+        series: series,
+        season: season,
+        episode: episode,
+        plot: plot ?? this.plot,
+        rating: rating ?? this.rating,
+        epgId: epgId,
+        xtreamSeriesId: xtreamSeriesId,
+        added: added,
+        imdbId: imdbId ?? this.imdbId,
+        backdrop: backdrop ?? this.backdrop,
+        sourceId: sourceId,
+        catchupDays: catchupDays,
+        catchupSource: catchupSource,
+      );
 
   Item withSourceId(String id) => sourceId == id
       ? this
@@ -854,67 +868,67 @@ class Item {
         );
 
   Item withUrl(String newUrl, {String? newName}) => Item(
-    name: newName ?? name,
-    group: group,
-    url: newUrl,
-    logo: logo,
-    kind: kind,
-    series: series,
-    season: season,
-    episode: episode,
-    plot: plot,
-    rating: rating,
-    epgId: epgId,
-    xtreamSeriesId: xtreamSeriesId,
-    added: added,
-    imdbId: imdbId,
-    backdrop: backdrop,
-    sourceId: sourceId,
-    catchupDays: catchupDays,
-    catchupSource: catchupSource,
-  );
+        name: newName ?? name,
+        group: group,
+        url: newUrl,
+        logo: logo,
+        kind: kind,
+        series: series,
+        season: season,
+        episode: episode,
+        plot: plot,
+        rating: rating,
+        epgId: epgId,
+        xtreamSeriesId: xtreamSeriesId,
+        added: added,
+        imdbId: imdbId,
+        backdrop: backdrop,
+        sourceId: sourceId,
+        catchupDays: catchupDays,
+        catchupSource: catchupSource,
+      );
 
   Map<String, dynamic> toJson() => {
-    'n': name,
-    'g': group,
-    'u': url,
-    'l': logo,
-    'k': kind.index,
-    's': series,
-    'se': season,
-    'ep': episode,
-    'p': plot,
-    'r': rating,
-    'e': epgId,
-    'x': xtreamSeriesId,
-    'ad': added,
-    'im': imdbId,
-    'bd': backdrop,
-    'src': sourceId,
-    'cu': catchupDays,
-    'cus': catchupSource,
-  };
+        'n': name,
+        'g': group,
+        'u': url,
+        'l': logo,
+        'k': kind.index,
+        's': series,
+        'se': season,
+        'ep': episode,
+        'p': plot,
+        'r': rating,
+        'e': epgId,
+        'x': xtreamSeriesId,
+        'ad': added,
+        'im': imdbId,
+        'bd': backdrop,
+        'src': sourceId,
+        'cu': catchupDays,
+        'cus': catchupSource,
+      };
   factory Item.fromJson(Map<String, dynamic> j) => Item(
-    name: '${j['n'] ?? ''}',
-    group: '${j['g'] ?? 'Sem categoria'}',
-    url: '${j['u'] ?? ''}',
-    logo: '${j['l'] ?? ''}',
-    // cache corrompido/antigo não pode derrubar a abertura
-    kind: Kind.values[((j['k'] as num?)?.toInt() ?? 0).clamp(0, 2)],
-    series: '${j['s'] ?? ''}',
-    season: (j['se'] as num?)?.toInt() ?? 0,
-    episode: (j['ep'] as num?)?.toInt() ?? 0,
-    plot: '${j['p'] ?? ''}',
-    rating: '${j['r'] ?? ''}',
-    epgId: '${j['e'] ?? ''}',
-    xtreamSeriesId: '${j['x'] ?? ''}',
-    added: (j['ad'] as num?)?.toInt() ?? 0,
-    imdbId: '${j['im'] ?? ''}',
-    backdrop: '${j['bd'] ?? ''}',
-    sourceId: '${j['src'] ?? ''}',
-    catchupDays: (j['cu'] as num?)?.toInt() ?? 0,
-    catchupSource: '${j['cus'] ?? ''}',
-  );
+        name: '${j['n'] ?? ''}',
+        group: '${j['g'] ?? 'Sem categoria'}',
+        url: '${j['u'] ?? ''}',
+        logo: '${j['l'] ?? ''}',
+        // cache corrompido/antigo não pode derrubar a abertura
+        kind: Kind.values[((j['k'] as num?)?.toInt() ?? 0).clamp(0, 2)],
+        series: '${j['s'] ?? ''}',
+        season: (j['se'] as num?)?.toInt() ?? 0,
+        episode: (j['ep'] as num?)?.toInt() ?? 0,
+        plot: '${j['p'] ?? ''}',
+        rating: '${j['r'] ?? ''}',
+        epgId: '${j['e'] ?? ''}',
+        xtreamSeriesId: '${j['x'] ?? ''}',
+        added: (j['ad'] as num?)?.toInt() ?? 0,
+        imdbId: '${j['im'] ?? ''}',
+        backdrop: '${j['bd'] ?? ''}',
+        sourceId: '${j['src'] ?? ''}',
+        catchupDays: (j['cu'] as num?)?.toInt() ?? 0,
+        catchupSource: '${j['cus'] ?? ''}',
+      );
 
   /// IMDb ID do catálogo: campo próprio ou tt... citado no nome.
   /// Nunca é raspado do HTML do IMDb.
@@ -942,32 +956,32 @@ class Source {
   final String id, name, type, url, server, user; // type: m3u | xtream
   final bool enabled; // várias listas ativas ao mesmo tempo
   Source copyWith({String? name, bool? enabled}) => Source(
-    id: id,
-    name: name ?? this.name,
-    type: type,
-    url: url,
-    server: server,
-    user: user,
-    enabled: enabled ?? this.enabled,
-  );
+        id: id,
+        name: name ?? this.name,
+        type: type,
+        url: url,
+        server: server,
+        user: user,
+        enabled: enabled ?? this.enabled,
+      );
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'type': type,
-    'url': url,
-    'server': server,
-    'user': user,
-    'enabled': enabled,
-  };
+        'id': id,
+        'name': name,
+        'type': type,
+        'url': url,
+        'server': server,
+        'user': user,
+        'enabled': enabled,
+      };
   factory Source.fromJson(Map<String, dynamic> j) => Source(
-    id: '${j['id'] ?? newId()}',
-    name: '${j['name'] ?? 'Lista'}',
-    type: '${j['type'] ?? 'm3u'}',
-    url: '${j['url'] ?? ''}',
-    server: '${j['server'] ?? ''}',
-    user: '${j['user'] ?? ''}',
-    enabled: j['enabled'] != false,
-  );
+        id: '${j['id'] ?? newId()}',
+        name: '${j['name'] ?? 'Lista'}',
+        type: '${j['type'] ?? 'm3u'}',
+        url: '${j['url'] ?? ''}',
+        server: '${j['server'] ?? ''}',
+        user: '${j['user'] ?? ''}',
+        enabled: j['enabled'] != false,
+      );
 }
 
 class Profile {
@@ -976,10 +990,10 @@ class Profile {
   final int color;
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'color': color};
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
-    id: '${j['id'] ?? newId()}',
-    name: '${j['name'] ?? 'Perfil'}',
-    color: (j['color'] as num?)?.toInt() ?? 0xFFFFFFFF,
-  );
+        id: '${j['id'] ?? newId()}',
+        name: '${j['name'] ?? 'Perfil'}',
+        color: (j['color'] as num?)?.toInt() ?? 0xFFFFFFFF,
+      );
 }
 
 // ---------------- armazenamento ----------------
@@ -1258,62 +1272,62 @@ class MetaInfo {
   String get badge => rottenTomatoes.isNotEmpty
       ? '🍅 $rottenTomatoes'
       : (imdb.isNotEmpty
-            ? '⭐ ${imdb.split('/').first}'
-            : (rating.isNotEmpty ? '⭐ $rating' : ''));
+          ? '⭐ ${imdb.split('/').first}'
+          : (rating.isNotEmpty ? '⭐ $rating' : ''));
 
   Map<String, dynamic> toJson() => {
-    'f': found,
-    'aw': awards,
-    'rt': rottenTomatoes,
-    'im': imdb,
-    'mc': metacritic,
-    'tm': tmdbRating,
-    'pl': plot,
-    'po': poster,
-    'ca': cast,
-    'di': director,
-    'y': year,
-    'g': genres,
-    'bd': backdrop,
-    'pop': popularity,
-    'alt': altPosters,
-    'altbd': altBackdrops,
-    'imid': imdbId,
-    'ra': rating,
-    'src': source,
-    'tid': tmdbId,
-    'tt': tmdbType,
-    'trank': tmdbTrendRank,
-    'stills': episodeStills,
-  };
+        'f': found,
+        'aw': awards,
+        'rt': rottenTomatoes,
+        'im': imdb,
+        'mc': metacritic,
+        'tm': tmdbRating,
+        'pl': plot,
+        'po': poster,
+        'ca': cast,
+        'di': director,
+        'y': year,
+        'g': genres,
+        'bd': backdrop,
+        'pop': popularity,
+        'alt': altPosters,
+        'altbd': altBackdrops,
+        'imid': imdbId,
+        'ra': rating,
+        'src': source,
+        'tid': tmdbId,
+        'tt': tmdbType,
+        'trank': tmdbTrendRank,
+        'stills': episodeStills,
+      };
   factory MetaInfo.fromJson(Map<String, dynamic> j) => MetaInfo(
-    found: j['f'] == true,
-    awards: '${j['aw'] ?? ''}',
-    rottenTomatoes: '${j['rt'] ?? ''}',
-    imdb: '${j['im'] ?? ''}',
-    metacritic: '${j['mc'] ?? ''}',
-    tmdbRating: '${j['tm'] ?? ''}',
-    plot: '${j['pl'] ?? ''}',
-    poster: '${j['po'] ?? ''}',
-    cast: '${j['ca'] ?? ''}',
-    director: '${j['di'] ?? ''}',
-    year: '${j['y'] ?? ''}',
-    genres: '${j['g'] ?? ''}',
-    backdrop: '${j['bd'] ?? ''}',
-    popularity: (j['pop'] as num?)?.toDouble() ?? 0,
-    altPosters: [for (final e in (j['alt'] as List?) ?? const []) '$e'],
-    altBackdrops: [for (final e in (j['altbd'] as List?) ?? const []) '$e'],
-    imdbId: '${j['imid'] ?? ''}',
-    rating: '${j['ra'] ?? ''}',
-    source: '${j['src'] ?? ''}',
-    tmdbId: (j['tid'] as num?)?.toInt() ?? 0,
-    tmdbType: '${j['tt'] ?? ''}',
-    tmdbTrendRank: (j['trank'] as num?)?.toInt() ?? 0,
-    episodeStills: {
-      for (final e in ((j['stills'] as Map?) ?? const {}).entries)
-        '${e.key}': '${e.value}',
-    },
-  );
+        found: j['f'] == true,
+        awards: '${j['aw'] ?? ''}',
+        rottenTomatoes: '${j['rt'] ?? ''}',
+        imdb: '${j['im'] ?? ''}',
+        metacritic: '${j['mc'] ?? ''}',
+        tmdbRating: '${j['tm'] ?? ''}',
+        plot: '${j['pl'] ?? ''}',
+        poster: '${j['po'] ?? ''}',
+        cast: '${j['ca'] ?? ''}',
+        director: '${j['di'] ?? ''}',
+        year: '${j['y'] ?? ''}',
+        genres: '${j['g'] ?? ''}',
+        backdrop: '${j['bd'] ?? ''}',
+        popularity: (j['pop'] as num?)?.toDouble() ?? 0,
+        altPosters: [for (final e in (j['alt'] as List?) ?? const []) '$e'],
+        altBackdrops: [for (final e in (j['altbd'] as List?) ?? const []) '$e'],
+        imdbId: '${j['imid'] ?? ''}',
+        rating: '${j['ra'] ?? ''}',
+        source: '${j['src'] ?? ''}',
+        tmdbId: (j['tid'] as num?)?.toInt() ?? 0,
+        tmdbType: '${j['tt'] ?? ''}',
+        tmdbTrendRank: (j['trank'] as num?)?.toInt() ?? 0,
+        episodeStills: {
+          for (final e in ((j['stills'] as Map?) ?? const {}).entries)
+            '${e.key}': '${e.value}',
+        },
+      );
 }
 
 class _MetaEntry {
@@ -1335,7 +1349,7 @@ class MetadataCache {
     _cache = {};
     try {
       final raw = prefs.getString(_prefsKey);
-      if (raw != null && raw.length > 2 * 1024 * 1024) {
+      if (raw != null && raw.length > 1280 * 1024) {
         prefs.remove(_prefsKey); // só cache derivado gigante
       } else if (raw != null) {
         final entries = (jsonDecode(raw) as Map).entries.toList()
@@ -1344,7 +1358,7 @@ class MetadataCache {
               ((a.value as Map)['ts'] ?? 0) as int,
             ),
           );
-        for (final e in entries.take(600)) {
+        for (final e in entries.take(360)) {
           final v = e.value as Map;
           final entry = _MetaEntry(
             (v['ts'] ?? 0) as int,
@@ -1425,17 +1439,31 @@ class MetadataCache {
   static void _save() {
     // Não serializa/grava o cache inteiro a cada título enriquecido:
     // isso disputava CPU com a navegação e causava engasgos no Lite.
+    // Durante o player, adia: serializar JSON compete com o vídeo.
     _saveTimer?.cancel();
-    _saveTimer = Timer(const Duration(seconds: 15), _saveNow);
+    _saveTimer = Timer(const Duration(seconds: 15), () {
+      if (topRouteIsPlayer.value || playerPlaying.value) {
+        _save();
+      } else {
+        _saveNow();
+      }
+    });
+  }
+
+  /// Pressão de memória: solta índices derivados (recarregáveis).
+  static void trimMemory() {
+    _searchTextCache.clear();
+    _saveTimer?.cancel();
+    _saveTimer = null;
   }
 
   static void _saveNow() {
     try {
-      // teto de 600 títulos: remove os mais antigos
-      if (_map.length > 600) {
+      // teto de 360 títulos: remove os mais antigos
+      if (_map.length > 360) {
         final keys = _map.keys.toList()
           ..sort((a, b) => _map[a]!.ts.compareTo(_map[b]!.ts));
-        for (final k in keys.take(_map.length - 600)) {
+        for (final k in keys.take(_map.length - 360)) {
           _byItemKey.remove(_map[k]!.itemKey);
           _byTitleKind.remove(k);
           _map.remove(k);
@@ -1483,6 +1511,7 @@ class MetadataCache {
   /// gêneros). Sem chamar API: a busca continua rápida no Fire Stick.
   static final _searchTextCache = <String, String>{};
   static String searchTextFor(Item it) {
+    if (_searchTextCache.length > 256) _searchTextCache.clear();
     final m = _byItemKey[it.key];
     if (m == null || !m.found) return '';
     return _searchTextCache.putIfAbsent(
@@ -1566,8 +1595,8 @@ String translateAwards(String raw) {
       );
     }
   }
-  final another = RegExp(r'Another (\d+) wins? & (\d+) nominations?')
-      .firstMatch(s);
+  final another =
+      RegExp(r'Another (\d+) wins? & (\d+) nominations?').firstMatch(s);
   final total = RegExp(r'^(\d+) wins? & (\d+) nominations?').firstMatch(s);
   if (another != null) {
     parts.add(
@@ -1597,17 +1626,14 @@ Future<dynamic> _getJsonAny(
   Map<String, String> headers = const {},
 }) async {
   try {
-    final res = await http
-        .get(
-          uri,
-          headers: {
-            'User-Agent':
-                'Cinema em Casa/1.0 (app de TV; enriquecimento de capas)',
-            'Accept': 'application/json',
-            ...headers,
-          },
-        )
-        .timeout(timeout);
+    final res = await http.get(
+      uri,
+      headers: {
+        'User-Agent': 'Cinema em Casa/1.0 (app de TV; enriquecimento de capas)',
+        'Accept': 'application/json',
+        ...headers,
+      },
+    ).timeout(timeout);
     if (res.statusCode != 200) return null;
     return jsonDecode(utf8.decode(res.bodyBytes));
   } catch (_) {
@@ -1639,9 +1665,8 @@ Future<Map<String, dynamic>?> _tmdbGet(
       ...params,
       if (!bearer) 'api_key': credential.trim(),
     }),
-    headers: bearer
-        ? {'Authorization': 'Bearer ${credential.trim()}'}
-        : const {},
+    headers:
+        bearer ? {'Authorization': 'Bearer ${credential.trim()}'} : const {},
   );
   return data is Map<String, dynamic> ? data : null;
 }
@@ -1656,15 +1681,13 @@ Future<TmdbKeyStatus> validateTmdbCredential(String credential) async {
     final uri = Uri.https('api.themoviedb.org', '/3/authentication', {
       if (!bearer) 'api_key': v,
     });
-    final res = await http
-        .get(
-          uri,
-          headers: {
-            'Accept': 'application/json',
-            if (bearer) 'Authorization': 'Bearer $v',
-          },
-        )
-        .timeout(const Duration(seconds: 8));
+    final res = await http.get(
+      uri,
+      headers: {
+        'Accept': 'application/json',
+        if (bearer) 'Authorization': 'Bearer $v',
+      },
+    ).timeout(const Duration(seconds: 8));
     if (res.statusCode == 200) return TmdbKeyStatus.valid;
     if (res.statusCode == 401 || res.statusCode == 403) {
       return TmdbKeyStatus.invalid;
@@ -1739,8 +1762,9 @@ const _genrePt = <String, String>{
 };
 
 String _genresPt(Iterable<String> raw) => [
-  for (final g in raw.take(3)) _genrePt[seriesKey(g).replaceAll(' ', '-')] ?? g,
-].where((g) => g.isNotEmpty).join(' • ');
+      for (final g in raw.take(3))
+        _genrePt[seriesKey(g).replaceAll(' ', '-')] ?? g,
+    ].where((g) => g.isNotEmpty).join(' • ');
 
 /// iTunes BR (público, sem chave): capa, sinopse PT-BR, ano e gênero.
 Future<MetaInfo?> _fetchItunes(Item it, String title, String year) async {
@@ -2028,14 +2052,14 @@ Future<(MetaInfo, String)?> _fetchTmdb(
     });
     final results =
         (found?[isSeries ? 'tv_results' : 'movie_results'] as List?) ??
-        const [];
+            const [];
     if (results.isNotEmpty && results.first is Map) {
       best = results.first as Map;
     } else {
       // tipo classificado errado na lista: tenta o outro lado
       final other =
           (found?[isSeries ? 'movie_results' : 'tv_results'] as List?) ??
-          const [];
+              const [];
       if (other.isNotEmpty && other.first is Map) {
         best = other.first as Map;
         matchIsSeries = !isSeries;
@@ -2139,10 +2163,10 @@ Future<(MetaInfo, String)?> _fetchTmdb(
   // capas alternativas (pôsteres/backdrops) para variar conforme o perfil
   final images = (d['images'] as Map?) ?? const {};
   List<String> arts(String kind, String size) => [
-    for (final im in ((images[kind] as List?) ?? const []).take(3))
-      if (im is Map && _na(im['file_path']).isNotEmpty)
-        'https://image.tmdb.org/t/p/$size${_na(im['file_path'])}',
-  ];
+        for (final im in ((images[kind] as List?) ?? const []).take(3))
+          if (im is Map && _na(im['file_path']).isNotEmpty)
+            'https://image.tmdb.org/t/p/$size${_na(im['file_path'])}',
+      ];
   // pôster e backdrop separados: nunca mistura os slots
   meta.altPosters = {
     ...arts('posters', 'w342'),
@@ -2176,14 +2200,14 @@ Future<MetaInfo?> _fetchOmdb(
   String year,
 ) async {
   Future<Map<String, dynamic>?> query(String t, String y) => _getJson(
-    Uri.https('www.omdbapi.com', '/', {
-      'apikey': key,
-      't': t,
-      if (y.isNotEmpty) 'y': y,
-      'type': it.kind == Kind.series ? 'series' : 'movie',
-      'plot': 'short',
-    }),
-  );
+        Uri.https('www.omdbapi.com', '/', {
+          'apikey': key,
+          't': t,
+          if (y.isNotEmpty) 'y': y,
+          'type': it.kind == Kind.series ? 'series' : 'movie',
+          'plot': 'short',
+        }),
+      );
   Map<String, dynamic>? data;
   final imdbId = it.catalogImdbId;
   if (imdbId.isNotEmpty) {
@@ -2236,25 +2260,21 @@ final _metaInFlight = <String, Future<MetaInfo?>>{};
 /// casou. O TMDB confiável, quando chega, substitui/melhorar a arte.
 bool _metaNeeds(Item it, MetaInfo? meta) {
   final listPoster = !isBadArtworkUrl(it.logo, backdrop: false);
-  final listBackdrop =
-      !isBadArtworkUrl(it.backdrop, backdrop: true) ||
+  final listBackdrop = !isBadArtworkUrl(it.backdrop, backdrop: true) ||
       _backdropHintRe.hasMatch(it.logo) &&
           !isBadArtworkUrl(it.logo, backdrop: true);
   final hasPoster = isTmdbImageUrl(meta?.poster) || listPoster;
-  final hasBackdrop =
-      isTmdbImageUrl(meta?.backdrop) ||
+  final hasBackdrop = isTmdbImageUrl(meta?.backdrop) ||
       (it.kind == Kind.series &&
           it.episode > 0 &&
           isTmdbImageUrl(meta?.episodeStills['${it.season}x${it.episode}'])) ||
       listBackdrop;
   final hasCover = hasPoster && hasBackdrop;
   final hasPlot = it.plot.isNotEmpty || (meta?.plot.isNotEmpty ?? false);
-  final hasYear =
-      RegExp(r'\b(19|20)\d{2}\b').hasMatch(it.name) ||
+  final hasYear = RegExp(r'\b(19|20)\d{2}\b').hasMatch(it.name) ||
       (meta?.year.isNotEmpty ?? false);
   final hasGenres = meta?.genres.isNotEmpty ?? false;
-  final hasRating =
-      it.rating.isNotEmpty ||
+  final hasRating = it.rating.isNotEmpty ||
       (meta?.rating.isNotEmpty ?? false) ||
       (meta?.tmdbRating.isNotEmpty ?? false) ||
       (meta?.imdb.isNotEmpty ?? false);
@@ -2277,16 +2297,14 @@ Future<MetaInfo?> fetchMeta(Item it, {bool forceTmdb = false}) {
       final omdbKey = await apiKey('omdb_api_key');
       final cached = MetadataCache._map[cacheKey];
       if (cached != null && !forceTmdb) {
-        final ageDays =
-            (DateTime.now().millisecondsSinceEpoch - cached.ts) ~/
+        final ageDays = (DateTime.now().millisecondsSinceEpoch - cached.ts) ~/
             Duration.millisecondsPerDay;
         final ttl = cached.meta.found ? 30 : 7;
         final needs = _metaNeeds(it, cached.meta);
         // Só busca de novo se a fonte ainda não foi tentada. Antes,
         // título sem arte TMDB era reconsultado sem parar (todas as
         // fontes), mesmo já tentado: rajada de rede/CPU no Lite.
-        final missingSource =
-            (tmdbKey.isNotEmpty &&
+        final missingSource = (tmdbKey.isNotEmpty &&
                 (!cached.tried.contains('tmdb2') ||
                     (!cached.meta.hasTmdbArtwork &&
                         !cached.tried.contains('tmdb3')))) ||
@@ -2412,8 +2430,16 @@ class EnrichmentQueue {
   static final _lastQueuedAt = <String, DateTime>{};
   static bool _running = false;
 
+  static void dropPending() {
+    _queue.clear();
+    _queued.clear();
+  }
+
   static void enqueue(Iterable<Item> items, {bool priority = false}) {
     if (stabilitySafeMode) return; // modo seguro: zero rede de fundo
+    // Player aberto (mesmo pausado): zero enriquecimento disputando
+    // rede/CPU/memória com o vídeo no Fire TV Lite.
+    if (topRouteIsPlayer.value || playerPlaying.value) return;
     final now = DateTime.now();
     if (_lastQueuedAt.length > 256) {
       _lastQueuedAt.removeWhere(
@@ -2450,7 +2476,7 @@ class EnrichmentQueue {
     try {
       while (_queue.isNotEmpty) {
         if (playerPlaying.value || topRouteIsPlayer.value || AppState.loading) {
-          await Future<void>.delayed(const Duration(seconds: 3));
+          await Future<void>.delayed(const Duration(seconds: 5));
           continue;
         }
         final batch = _queue.take(1).toList();
@@ -2459,7 +2485,7 @@ class EnrichmentQueue {
           _queued.remove(it.contentId);
         }
         await Future.wait([for (final it in batch) fetchMeta(it)]);
-        await Future<void>.delayed(const Duration(seconds: 2));
+        await Future<void>.delayed(const Duration(seconds: 4));
       }
     } catch (_) {
       // enriquecimento é opcional: falha aqui nunca derruba o app
@@ -2665,8 +2691,8 @@ String episodeLabel(Item ep) {
       )
       .trim();
   final norm = seriesKey(title);
-  final generic = RegExp(r'^(episodio|episode|ep|capitulo|parte) \d+$')
-      .hasMatch(norm);
+  final generic =
+      RegExp(r'^(episodio|episode|ep|capitulo|parte) \d+$').hasMatch(norm);
   if (title.isEmpty || generic || norm == seriesKey(ep.series)) return base;
   return '$base — $title';
 }
@@ -2780,8 +2806,7 @@ class _M3uParser {
       _catchupSource = _catchupSourceRe.firstMatch(line)?.group(1) ?? '';
       final cd = _catchupDaysRe.firstMatch(line)?.group(1);
       final cm = _catchupRe.firstMatch(line)?.group(1) ?? '';
-      _catchupDays =
-          int.tryParse(cd ?? '') ??
+      _catchupDays = int.tryParse(cd ?? '') ??
           (cm.isNotEmpty && cm != '0' && cm.toLowerCase() != 'false' ? 1 : 0);
       _name = line.substring(line.lastIndexOf(',') + 1).trim();
     } else if (line.isNotEmpty && !line.startsWith('#') && _name != null) {
@@ -2793,9 +2818,9 @@ class _M3uParser {
       // regex de episódio só quando há número no nome (quase sempre)
       final m = name.contains(_digitRe)
           ? (_epRe.firstMatch(name) ??
-                _epXRe.firstMatch(name) ??
-                _epTRe.firstMatch(name) ??
-                _epTempRe.firstMatch(name))
+              _epXRe.firstMatch(name) ??
+              _epTRe.firstMatch(name) ??
+              _epTempRe.firstMatch(name))
           : null;
       if (m != null) {
         series = _intern(cleanSeriesName(m.group(1)!));
@@ -3006,8 +3031,7 @@ List<Item> _parseXtreamLive(_XtreamArgs a) {
           logo: '${c['stream_icon'] ?? ''}',
           kind: Kind.live,
           epgId: '${c['epg_channel_id'] ?? ''}',
-          catchupDays:
-              ('${c['tv_archive'] ?? ''}' == '1' ||
+          catchupDays: ('${c['tv_archive'] ?? ''}' == '1' ||
                   c['tv_archive'] == 1 ||
                   c['tv_archive'] == true)
               ? (int.tryParse('${c['tv_archive_duration'] ?? ''}') ?? 1)
@@ -3230,6 +3254,7 @@ Map<String, List<EpgEntry>> _parseEpgArg(({List<int> bytes, int days}) a) =>
 /// mantém a grade anterior. Nunca bloqueia Home/player.
 Future<void> refreshEpg(Source s, {bool force = false}) async {
   if (stabilitySafeMode || _epgLoading || s.type != 'xtream') return;
+  if (topRouteIsPlayer.value || playerPlaying.value) return;
   final stampKey = 'epg_stamp_${s.id}';
   final cacheKey = 'epg_cache_${s.id}';
   final last = prefs.getInt(stampKey) ?? 0;
@@ -3353,11 +3378,11 @@ class Catalog {
   final List<Item> cacheSubset;
 
   List<Item> ofKind(Kind? kind) => switch (kind) {
-    Kind.live => live,
-    Kind.movie => movies,
-    Kind.series => series,
-    null => searchPool,
-  };
+        Kind.live => live,
+        Kind.movie => movies,
+        Kind.series => series,
+        null => searchPool,
+      };
 }
 
 Catalog buildCatalog(List<Item> items) {
@@ -3642,37 +3667,36 @@ Catalog buildCatalog(List<Item> items) {
     ));
   }
   String kindSuffix(Kind k) => switch (k) {
-    Kind.movie => 'Filmes',
-    Kind.series => 'Séries',
-    Kind.live => 'Ao vivo',
-  };
-  final categoryRows =
-      <(String, List<Item>, Kind, String, int)>[
-        for (final c in rawCats)
-          (
-            (titleKinds[seriesKey(c.$4)]?.length ?? 0) > 1
-                ? '${c.$1} • ${kindSuffix(c.$3)}'
-                : c.$1,
-            c.$2,
-            c.$3,
-            c.$4,
-            c.$5,
-          ),
-      ]..sort((a, b) {
-        final pa = catPriority(seriesKey(a.$4));
-        final pb = catPriority(seriesKey(b.$4));
-        if (pa != pb) return pa.compareTo(pb);
-        // filmes, depois séries, depois ao vivo
-        int kindOrder(Kind k) => switch (k) {
-          Kind.movie => 0,
-          Kind.series => 1,
-          Kind.live => 2,
-        };
-        final ka = kindOrder(a.$3), kb = kindOrder(b.$3);
-        if (ka != kb) return ka.compareTo(kb);
-        final bySize = b.$5.compareTo(a.$5);
-        return bySize != 0 ? bySize : a.$1.compareTo(b.$1);
-      });
+        Kind.movie => 'Filmes',
+        Kind.series => 'Séries',
+        Kind.live => 'Ao vivo',
+      };
+  final categoryRows = <(String, List<Item>, Kind, String, int)>[
+    for (final c in rawCats)
+      (
+        (titleKinds[seriesKey(c.$4)]?.length ?? 0) > 1
+            ? '${c.$1} • ${kindSuffix(c.$3)}'
+            : c.$1,
+        c.$2,
+        c.$3,
+        c.$4,
+        c.$5,
+      ),
+  ]..sort((a, b) {
+      final pa = catPriority(seriesKey(a.$4));
+      final pb = catPriority(seriesKey(b.$4));
+      if (pa != pb) return pa.compareTo(pb);
+      // filmes, depois séries, depois ao vivo
+      int kindOrder(Kind k) => switch (k) {
+            Kind.movie => 0,
+            Kind.series => 1,
+            Kind.live => 2,
+          };
+      final ka = kindOrder(a.$3), kb = kindOrder(b.$3);
+      if (ka != kb) return ka.compareTo(kb);
+      final bySize = b.$5.compareTo(a.$5);
+      return bySize != 0 ? bySize : a.$1.compareTo(b.$1);
+    });
 
   final seasonal = _seasonalForCatalog(searchPool, episodesBySeries);
   // Cache de abertura intercalado por categoria (600/900/900):
@@ -3890,7 +3914,13 @@ Future<void> saveFullCatalogCache(
       void addLine(String line) => gz.add(utf8.encode('$line\n'));
 
       addLine(
-        '#CINEMAEMCASA1\t${jsonEncode({'v': 1, 'source': s.id, 'owner': _fullCacheOwner(s), 'total': items.length, 'fp': fingerprint})}',
+        '#CINEMAEMCASA1\t${jsonEncode({
+              'v': 1,
+              'source': s.id,
+              'owner': _fullCacheOwner(s),
+              'total': items.length,
+              'fp': fingerprint
+            })}',
       );
       final batch = StringBuffer();
       for (var i = 0; i < items.length; i++) {
@@ -4000,8 +4030,8 @@ Future<(Catalog, String)> _decodeFullCacheFile(
   await for (final line in lines) {
     if (!headerOk) {
       if (!line.startsWith('#CINEMAEMCASA1\t')) throw 'cache inválido';
-      final meta = (jsonDecode(line.substring(14)) as Map)
-          .cast<String, dynamic>();
+      final meta =
+          (jsonDecode(line.substring(14)) as Map).cast<String, dynamic>();
       if (meta['source'] != a.sourceId) {
         // owner legado do painel aceito
         throw 'cache de outra lista/conta';
@@ -4133,8 +4163,8 @@ void scheduleProviderCheck({Duration? delay}) {
     final last = actives.isEmpty
         ? 0
         : actives
-              .map((e) => prefs.getInt('last_fetch_${e.id}') ?? 0)
-              .reduce((a, b) => a < b ? a : b);
+            .map((e) => prefs.getInt('last_fetch_${e.id}') ?? 0)
+            .reduce((a, b) => a < b ? a : b);
     final elapsed = DateTime.now().millisecondsSinceEpoch - last;
     final remaining = _providerCheckInterval.inMilliseconds - elapsed;
     wait = Duration(
@@ -4175,9 +4205,8 @@ Future<bool> _m3uUnchanged(Source s) async {
     final etag = '${saved['etag'] ?? ''}';
     final modified = '${saved['modified'] ?? ''}';
     if (etag.isEmpty && modified.isEmpty) return false;
-    final res = await http
-        .head(Uri.parse(s.url))
-        .timeout(const Duration(seconds: 20));
+    final res =
+        await http.head(Uri.parse(s.url)).timeout(const Duration(seconds: 20));
     if (res.statusCode != 200) return false;
     final etagNow = res.headers['etag'] ?? '';
     final modifiedNow = res.headers['last-modified'] ?? '';
@@ -4351,11 +4380,10 @@ class AppState {
   static Set<String> get favs {
     if (_favs == null || _favsPid != pid) {
       _favsPid = pid;
-      _favs =
-          (prefs.getStringList('favs_$pid') ??
-                  prefs.getStringList('favs') ??
-                  [])
-              .toSet();
+      _favs = (prefs.getStringList('favs_$pid') ??
+              prefs.getStringList('favs') ??
+              [])
+          .toSet();
     }
     return _favs!;
   }
@@ -4767,23 +4795,26 @@ class AppState {
   static String _stableKey(Item it) => _hashOf(it.contentId);
   static String _legacyKey(Item it) => _hashOf(it.key);
 
-  static (int, int) _progMsOf(Item it) =>
-      _progressMs.putIfAbsent('${pid}_${it.contentId}', () {
-        // novo: identidade estável. Migração: se não houver, lê o
-        // progresso antigo amarrado ao link e adota o valor.
-        for (final k in [_stableKey(it), _legacyKey(it)]) {
-          final ms = prefs.getInt('progms2_${pid}_$k');
-          if (ms != null) {
-            return (ms, prefs.getInt('durms2_${pid}_$k') ?? 0);
-          }
+  static (int, int) _progMsOf(Item it) {
+    if (_progressMs.length > 512) _progressMs.clear();
+    return _progressMs.putIfAbsent('${pid}_${it.contentId}', () {
+      // novo: identidade estável. Migração: se não houver, lê o
+      // progresso antigo amarrado ao link e adota o valor.
+      for (final k in [_stableKey(it), _legacyKey(it)]) {
+        final ms = prefs.getInt('progms2_${pid}_$k');
+        if (ms != null) {
+          return (ms, prefs.getInt('durms2_${pid}_$k') ?? 0);
         }
-        return (0, 0);
-      });
+      }
+      return (0, 0);
+    });
+  }
 
   /// Item mínimo salvo do Continuar assistindo: mesmo fora do cache
   /// inicial de 4.000 itens, o card continua visível e retomável.
   static void rememberContinueItem(Item it) {
     if (it.kind == Kind.live) return;
+    if (_rememberedCache.length > 128) _rememberedCache.clear();
     prefs.setString(
       'contitem_${pid}_${_stableKey(it)}',
       jsonEncode(it.toJson()),
@@ -5002,8 +5033,7 @@ Future<void> _loadSourceItems(
   AppState.source = s;
   // Completude é DESTA lista: flag global da união/outra lista
   // não pode fazer esta pular a rede nem parecer completa.
-  AppState.catalogComplete =
-      AppState.sourceComplete[s.id] ??
+  AppState.catalogComplete = AppState.sourceComplete[s.id] ??
       (AppState.loadedSourceId == s.id && AppState.catalogComplete);
   AppState.listExpiresAt = DateTime.tryParse(
     prefs.getString('list_exp_${s.id}') ?? '',
@@ -5013,8 +5043,7 @@ Future<void> _loadSourceItems(
   AppState.loadWarning = '';
   final cacheKey = 'cache2_${s.id}';
   // catálogo anterior DESTA lista (memória) é a rede de segurança
-  final previous =
-      AppState.sourceItems[s.id] ??
+  final previous = AppState.sourceItems[s.id] ??
       (AppState.loadedSourceId == s.id ? AppState.items : const <Item>[]);
   var showingStale = previous.isNotEmpty;
   try {
@@ -5097,8 +5126,8 @@ Future<void> _loadSourceItems(
       background
           ? 'Conferindo novidades da lista…'
           : showingStale
-          ? 'Atualizando a lista…'
-          : 'Baixando sua lista…',
+              ? 'Atualizando a lista…'
+              : 'Baixando sua lista…',
     );
     // Servidor confirma pelos validadores que nada mudou:
     // conteúdo é o mesmo, não baixa a lista inteira de novo.
@@ -5188,9 +5217,8 @@ Future<void> _loadSourceItems(
       try {
         result = await fetchOnce().timeout(
           const Duration(seconds: 360),
-          onTimeout: () =>
-              throw 'demorou demais para responder. '
-                  'Confira a internet e tente de novo.',
+          onTimeout: () => throw 'demorou demais para responder. '
+              'Confira a internet e tente de novo.',
         );
         break;
       } catch (e) {
@@ -5214,10 +5242,10 @@ Future<void> _loadSourceItems(
     final stale = AppState.sourceItems[s.id] ?? previous;
     final warnings = <String>[];
     String kindName(Kind k) => switch (k) {
-      Kind.live => 'ao vivo',
-      Kind.movie => 'filmes',
-      Kind.series => 'séries',
-    };
+          Kind.live => 'ao vivo',
+          Kind.movie => 'filmes',
+          Kind.series => 'séries',
+        };
     // tipo que falhou ou veio vazio tendo conteúdo antes: preserva
     final staleCounts = <Kind, int>{};
     for (final i in stale) {
@@ -5345,9 +5373,9 @@ Future<void> _loadSourceItems(
     final msg = e is TimeoutException
         ? 'demorou demais para responder. Confira a internet e tente de novo.'
         : e is String
-        ? e
-        : 'não consegui falar com o servidor da lista. '
-              'Confira a internet e tente de novo.';
+            ? e
+            : 'não consegui falar com o servidor da lista. '
+                'Confira a internet e tente de novo.';
     if (showingStale && AppState.items.isNotEmpty) {
       AppState.loadWarning =
           'Não consegui atualizar a lista ($msg). Mostrando a lista salva.';
@@ -5412,9 +5440,12 @@ Future<void> loadAllEnabledSources({
         onStage: onStage,
       );
       if (AppState.loadedSourceId == src.id) {
-        AppState.sourceItems[src.id] = AppState.items
-            .map((e) => e.withSourceId(src.id))
-            .toList();
+        // Lista única: mesma referência, sem duplicar o catálogo
+        // inteiro em memória (sourceForItem cai p/ a lista ativa).
+        // Várias listas: cópia com a dona de cada item p/ a união.
+        AppState.sourceItems[src.id] = sources.length == 1
+            ? AppState.items
+            : AppState.items.map((e) => e.withSourceId(src.id)).toList();
         AppState.sourceComplete[src.id] = AppState.catalogComplete;
       }
     } catch (e) {
@@ -5462,24 +5493,22 @@ Future<void> loadAllEnabledSources({
       (i.plot.isNotEmpty ? 1 : 0) +
       (i.catalogImdbId.isNotEmpty ? 1 : 0);
   Item donateArtwork(Item winner, Item donor) => winner.withArtwork(
-    logo:
-        isBadArtworkUrl(winner.logo, backdrop: false) &&
-            !isBadArtworkUrl(donor.logo, backdrop: false)
-        ? donor.logo
-        : null,
-    backdrop:
-        isBadArtworkUrl(winner.backdrop, backdrop: true) &&
-            !isBadArtworkUrl(donor.backdrop, backdrop: true)
-        ? donor.backdrop
-        : null,
-    plot: winner.plot.isEmpty && donor.plot.isNotEmpty ? donor.plot : null,
-    rating: winner.rating.isEmpty && donor.rating.isNotEmpty
-        ? donor.rating
-        : null,
-    imdbId: winner.catalogImdbId.isEmpty && donor.catalogImdbId.isNotEmpty
-        ? donor.catalogImdbId
-        : null,
-  );
+        logo: isBadArtworkUrl(winner.logo, backdrop: false) &&
+                !isBadArtworkUrl(donor.logo, backdrop: false)
+            ? donor.logo
+            : null,
+        backdrop: isBadArtworkUrl(winner.backdrop, backdrop: true) &&
+                !isBadArtworkUrl(donor.backdrop, backdrop: true)
+            ? donor.backdrop
+            : null,
+        plot: winner.plot.isEmpty && donor.plot.isNotEmpty ? donor.plot : null,
+        rating: winner.rating.isEmpty && donor.rating.isNotEmpty
+            ? donor.rating
+            : null,
+        imdbId: winner.catalogImdbId.isEmpty && donor.catalogImdbId.isNotEmpty
+            ? donor.catalogImdbId
+            : null,
+      );
   final byId = <String, Item>{};
   for (final src in sources) {
     for (final it in AppState.sourceItems[src.id] ?? const <Item>[]) {
@@ -5585,8 +5614,7 @@ Future<void> refreshListExpiry(Source s) async {
       user = uri?.queryParameters['username'] ?? '';
       pwd = uri?.queryParameters['password'] ?? '';
       if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
-        base =
-            '${uri.scheme}://${uri.host}'
+        base = '${uri.scheme}://${uri.host}'
             '${uri.hasPort ? ':${uri.port}' : ''}';
       }
     }
@@ -5734,7 +5762,7 @@ Set<String> _castOf(Item i, _RecArgs a) {
 }
 
 ({List<Item> forYou, String becauseTitle, List<Item> because, bool hasTaste})
-buildRecommendations(_RecArgs a) {
+    buildRecommendations(_RecArgs a) {
   final byKey = {for (final i in a.pool) i.key: i};
   final favs = a.favKeys.toSet();
   final disliked = a.dislikedKeys.toSet();
@@ -5769,12 +5797,11 @@ buildRecommendations(_RecArgs a) {
     final k = a.historyKeys[i];
     final frac = a.progress[k] ?? 0;
     // concluiu = gostou (peso alto); abandonou no começo = peso baixo
-    final w =
-        (frac >= 0.9
+    final w = (frac >= 0.9
             ? 3.0
             : frac > 0.3
-            ? 1.8
-            : 0.6) *
+                ? 1.8
+                : 0.6) *
         (1 - i / 40);
     addSeed(k, w);
   }
@@ -5817,19 +5844,18 @@ buildRecommendations(_RecArgs a) {
 
   if (seeds.isEmpty) {
     // perfil novo, sem gosto ainda: só tendências da lista
-    final highlights =
-        a.pool
-            .where(
-              (i) =>
-                  i.kind != Kind.live &&
-                  !completed.contains(i.key) &&
-                  !disliked.contains(i.contentId) &&
-                  !disliked.contains(i.key) &&
-                  !isWatchedSeries(i),
-            )
-            .map((i) => (i, trendBonus(i)))
-            .toList()
-          ..sort((x, y) => y.$2.compareTo(x.$2));
+    final highlights = a.pool
+        .where(
+          (i) =>
+              i.kind != Kind.live &&
+              !completed.contains(i.key) &&
+              !disliked.contains(i.contentId) &&
+              !disliked.contains(i.key) &&
+              !isWatchedSeries(i),
+        )
+        .map((i) => (i, trendBonus(i)))
+        .toList()
+      ..sort((x, y) => y.$2.compareTo(x.$2));
     return (
       forYou: [for (final e in highlights.take(24)) e.$1],
       becauseTitle: '',
@@ -5886,8 +5912,7 @@ buildRecommendations(_RecArgs a) {
     for (final c in _castOf(i, a)) {
       sc += norm(castWeight, c, 1.6) - (negCast[c] ?? 0) * 0.7;
     }
-    sc +=
-        norm(catWeight, '${i.kind.index}|${i.group}', 1.4) -
+    sc += norm(catWeight, '${i.kind.index}|${i.group}', 1.4) -
         (negCat['${i.kind.index}|${i.group}'] ?? 0) * 0.8;
     for (final t in _titleTokens(i)) {
       sc += (tokenWeight[t] ?? 0) * 0.25;
@@ -5966,9 +5991,9 @@ buildRecommendations(_RecArgs a) {
 
 // ---------------- utilidades de UI ----------------
 Widget onMenu(VoidCallback action, Widget child) => CallbackShortcuts(
-  bindings: {const SingleActivator(LogicalKeyboardKey.contextMenu): action},
-  child: child,
-);
+      bindings: {const SingleActivator(LogicalKeyboardKey.contextMenu): action},
+      child: child,
+    );
 
 // Formulário pensado para controle remoto (Fire TV):
 // - o foco inicial fica no primeiro CAMPO (cartão), nunca preso num TextField;
@@ -6241,12 +6266,10 @@ class _AskPageState extends State<AskPage> {
     }
     final sel = _nativeController.selection;
     final current = _nativeController.text;
-    final start = sel.isValid
-        ? sel.start.clamp(0, current.length)
-        : current.length;
-    final end = sel.isValid
-        ? sel.end.clamp(start, current.length)
-        : current.length;
+    final start =
+        sel.isValid ? sel.start.clamp(0, current.length) : current.length;
+    final end =
+        sel.isValid ? sel.end.clamp(start, current.length) : current.length;
     _draft = current.replaceRange(start, end, text);
     _syncNativeFromDraft();
     setState(() {});
@@ -6317,8 +6340,7 @@ class _AskPageState extends State<AskPage> {
   ) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
-    final isArrow =
-        k == LogicalKeyboardKey.arrowUp ||
+    final isArrow = k == LogicalKeyboardKey.arrowUp ||
         k == LogicalKeyboardKey.arrowDown ||
         k == LogicalKeyboardKey.arrowLeft ||
         k == LogicalKeyboardKey.arrowRight;
@@ -6395,8 +6417,7 @@ class _AskPageState extends State<AskPage> {
   Widget _nativeEditingView() {
     final obscure = editing < widget.obscure.length && widget.obscure[editing];
     final label = widget.labels[editing];
-    final isUrl =
-        label.toLowerCase().contains('servidor') ||
+    final isUrl = label.toLowerCase().contains('servidor') ||
         label.toLowerCase().contains('url') ||
         label.toLowerCase().contains('link') ||
         label.toLowerCase().contains('lista');
@@ -6645,8 +6666,8 @@ class _AskPageState extends State<AskPage> {
                                           padding: EdgeInsets.zero,
                                           backgroundColor:
                                               row[c].$3 == '@shift' && _shift
-                                              ? accent
-                                              : null,
+                                                  ? accent
+                                                  : null,
                                         ),
                                         onFocusChange: (v) {
                                           if (!v) return;
@@ -6654,26 +6675,26 @@ class _AskPageState extends State<AskPage> {
                                           if (ctx == null) return;
                                           WidgetsBinding.instance
                                               .addPostFrameCallback((_) {
-                                                if (mounted && ctx.mounted) {
-                                                  Scrollable.ensureVisible(
-                                                    ctx,
-                                                    alignmentPolicy:
-                                                        ScrollPositionAlignmentPolicy
-                                                            .keepVisibleAtEnd,
-                                                    duration: const Duration(
-                                                      milliseconds: 120,
-                                                    ),
-                                                  );
-                                                }
-                                              });
+                                            if (mounted && ctx.mounted) {
+                                              Scrollable.ensureVisible(
+                                                ctx,
+                                                alignmentPolicy:
+                                                    ScrollPositionAlignmentPolicy
+                                                        .keepVisibleAtEnd,
+                                                duration: const Duration(
+                                                  milliseconds: 120,
+                                                ),
+                                              );
+                                            }
+                                          });
                                         },
                                         onPressed: () => _pressKey(row[c].$3),
                                         child: Text(
                                           row[c].$3.startsWith('@')
                                               ? row[c].$1
                                               : (_shift
-                                                    ? row[c].$1.toUpperCase()
-                                                    : row[c].$1),
+                                                  ? row[c].$1.toUpperCase()
+                                                  : row[c].$1),
                                           style: const TextStyle(fontSize: 17),
                                         ),
                                       );
@@ -6897,14 +6918,14 @@ class _ArtworkImageState extends State<ArtworkImage> {
   bool _ratioOk(double ratio) => widget.backdrop ? ratio >= 1.2 : ratio <= 1.35;
 
   ImageProvider _provider(String url) => ResizeImage(
-    NetworkImage(url),
-    width: widget.cacheWidth,
-    height: widget.cacheHeight,
-    // fit: limita os dois lados sem distorcer nem decodificar a
-    // imagem original gigante da lista. exact esticava o decode
-    // e ainda escondia a proporção real do probe.
-    policy: ResizeImagePolicy.fit,
-  );
+        NetworkImage(url),
+        width: widget.cacheWidth,
+        height: widget.cacheHeight,
+        // fit: limita os dois lados sem distorcer nem decodificar a
+        // imagem original gigante da lista. exact esticava o decode
+        // e ainda escondia a proporção real do probe.
+        policy: ResizeImagePolicy.fit,
+      );
 
   void _next() {
     // Erro de imagem não derruba o app: tenta a próxima candidata
@@ -7007,8 +7028,8 @@ class _ArtworkImageState extends State<ArtworkImage> {
     final url = widget.candidates[_idx];
     if (_probed == url) return;
     _probed = url;
-    final stream = _provider(url)
-        .resolve(createLocalImageConfiguration(context));
+    final stream =
+        _provider(url).resolve(createLocalImageConfiguration(context));
     late ImageStreamListener listener;
     listener = ImageStreamListener((info, _) {
       stream.removeListener(listener);
@@ -7018,9 +7039,8 @@ class _ArtworkImageState extends State<ArtworkImage> {
       // imagem válida, mas minúscula: trata como capa quebrada e
       // cai p/ próxima candidata/TMDB. Logo de canal ao vivo
       // pode ser pequeno de verdade: fica fora desta regra.
-      final tinyPlaceholder = widget.backdrop
-          ? (w < 200 && h < 160)
-          : (w < 170 && h < 190);
+      final tinyPlaceholder =
+          widget.backdrop ? (w < 200 && h < 160) : (w < 170 && h < 190);
       if (widget.item.kind != Kind.live && tinyPlaceholder && mounted) {
         if (_idx < widget.candidates.length - 1) {
           _next();
@@ -7162,16 +7182,14 @@ class _FocusBoxState extends State<FocusBox> {
             // toque isolado: desliza 160ms. Segurando a seta:
             // sem fila de animações, acompanha o foco na hora.
             final now = DateTime.now();
-            final rapid =
-                now.difference(_lastFocusScroll) <
+            final rapid = now.difference(_lastFocusScroll) <
                 const Duration(milliseconds: 190);
             _lastFocusScroll = now;
             Scrollable.ensureVisible(
               context,
               alignment: widget.ensureAlignment,
-              duration: rapid
-                  ? Duration.zero
-                  : const Duration(milliseconds: 160),
+              duration:
+                  rapid ? Duration.zero : const Duration(milliseconds: 160),
               curve: Curves.easeOutCubic,
             );
           });
@@ -7261,41 +7279,43 @@ class Poster extends StatelessWidget {
       if (audio != 'Áudio não informado') audio,
     ].join('  •  ');
     Widget fallback() => ColoredBox(
-      key: ValueKey('sem-capa-${item.key}'),
-      color: panel,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                item.kind == Kind.live ? Icons.live_tv : Icons.movie_outlined,
-                color: muted,
-                size: 34,
-              ),
-              // Horizontal já mostra o título na faixa de baixo:
-              // repetir aqui duplicava/sobrepunha o nome no card
-              // sem capa. Vertical sem capa mantém o título.
-              if (!horizontal) ...[
-                const SizedBox(height: 8),
-                Text(
-                  displayName,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: fg,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 14,
+          key: ValueKey('sem-capa-${item.key}'),
+          color: panel,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    item.kind == Kind.live
+                        ? Icons.live_tv
+                        : Icons.movie_outlined,
+                    color: muted,
+                    size: 34,
                   ),
-                ),
-              ],
-            ],
+                  // Horizontal já mostra o título na faixa de baixo:
+                  // repetir aqui duplicava/sobrepunha o nome no card
+                  // sem capa. Vertical sem capa mantém o título.
+                  if (!horizontal) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      displayName,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: fg,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
     return LayoutBuilder(
       builder: (context, constraints) {
         // Grade: preenche a célula (sem encolher/comprimir conforme a
@@ -7341,8 +7361,8 @@ class Poster extends StatelessWidget {
                             // decode perto do slot real (não original):
                             // pôster ~176x264, horizontal ~288x162.
                             cacheWidth: (w * 1.15).round(),
-                            cacheHeight: (horizontal ? w * 0.65 : w * 1.73)
-                                .round(),
+                            cacheHeight:
+                                (horizontal ? w * 0.65 : w * 1.73).round(),
                           ),
                           // referência: pôster vertical limpo, sem texto
                           // embaixo/sobre a capa. O card horizontal largo
@@ -7630,7 +7650,7 @@ class _PlayerPageState extends State<PlayerPage> {
   late final player = Player(
     configuration: PlayerConfiguration(
       // metade do limite configurado (teto seguro no Lite)
-      bufferSize: (PlayerSettings.bufferLimitMb ~/ 2) * 1024 * 1024,
+      bufferSize: (min(PlayerSettings.bufferLimitMb, 16) ~/ 2) * 1024 * 1024,
       title: 'Cinema em Casa',
     ),
   );
@@ -7647,8 +7667,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final fmt = PlayerSettings.streamFormat;
     if (fmt == 'padrao') return it.url;
     final lower = it.url.toLowerCase();
-    final isXtreamVod =
-        it.kind != Kind.live &&
+    final isXtreamVod = it.kind != Kind.live &&
         (lower.contains('/movie/') || lower.contains('/series/'));
     if (it.kind != Kind.live && !isXtreamVod) return it.url;
     if (alternate && isXtreamVod) return it.url; // VOD: volta ao original
@@ -7685,6 +7704,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Timer? _qualityWatchdog; // faixa manual que não abre -> desce
   Timer? _openWatchdog; // abertura que não sai do lugar -> recupera
   bool _closing = false; // fechando: ignora teclas/retornos tardios
+  bool _errorHandling = false; // rajada de erros do mpv = 1 recuperação
   final DateTime _openedAt = DateTime.now();
   String _completedHandledKey = ''; // fim real tratado uma vez/abertura
   String _lastOpenedKey = '';
@@ -7887,8 +7907,7 @@ class _PlayerPageState extends State<PlayerPage> {
             alignment: alignment,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth:
-                    MediaQuery.of(context).size.width *
+                maxWidth: MediaQuery.of(context).size.width *
                     (horizontal == 0 ? 0.9 : 0.68),
               ),
               child: StreamBuilder<List<String>>(
@@ -7938,19 +7957,18 @@ class _PlayerPageState extends State<PlayerPage> {
 
   List<Item> _sortedEps(List<Item> src) {
     final seen = <String>{};
-    final indexed =
-        <(int, Item)>[
-          for (var i = 0; i < src.length; i++)
-            if (seen.add(src[i].key)) (i, src[i]),
-        ]..sort((a, b) {
-          if (a.$2.season != b.$2.season) {
-            return a.$2.season.compareTo(b.$2.season);
-          }
-          if (a.$2.episode != b.$2.episode) {
-            return a.$2.episode.compareTo(b.$2.episode);
-          }
-          return a.$1.compareTo(b.$1);
-        });
+    final indexed = <(int, Item)>[
+      for (var i = 0; i < src.length; i++)
+        if (seen.add(src[i].key)) (i, src[i]),
+    ]..sort((a, b) {
+        if (a.$2.season != b.$2.season) {
+          return a.$2.season.compareTo(b.$2.season);
+        }
+        if (a.$2.episode != b.$2.episode) {
+          return a.$2.episode.compareTo(b.$2.episode);
+        }
+        return a.$1.compareTo(b.$1);
+      });
     return [for (final e in indexed) e.$2];
   }
 
@@ -8029,6 +8047,15 @@ class _PlayerPageState extends State<PlayerPage> {
     super.initState();
     episodesAll = _buildEpisodes();
     queue = _buildQueue();
+    // Vídeo tem prioridade total no Lite: fila de capas fora e
+    // imagens da Home liberadas (recarregam ao voltar).
+    EnrichmentQueue.dropPending();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      try {
+        PaintingBinding.instance.imageCache.clear();
+        PaintingBinding.instance.imageCache.clearLiveImages();
+      } catch (_) {}
+    });
     playerFullscreen.value = true; // sem margem segura: 100% da tela
     // Reafirma após o 1º frame: se o aviso acima for engolido durante
     // a construção da rota, a margem global (gradiente azul) ficava
@@ -8084,15 +8111,20 @@ class _PlayerPageState extends State<PlayerPage> {
     subs.add(
       player.stream.track.listen((_) {
         _tuneBufferForTrack();
-        if (mounted && !_closing) setState(() {});
+        // HUD escondido: faixa nova não redesenha a tela inteira
+        if (mounted && !_closing && (controls || _menuTitle != null)) {
+          setState(() {});
+        }
       }),
     );
     subs.add(
       player.stream.buffer.listen((buf) {
         final ahead = (buf - player.state.position).inMilliseconds / 1000.0;
         final rounded = ahead < 0 ? 0.0 : ahead;
-        // Lite: só redesenha quando o segundo inteiro muda
-        if (mounted && rounded.round() != _bufferAheadSec.round()) {
+        // Lite: só redesenha com HUD/buffering visível e segundo novo
+        if (mounted &&
+            (controls || _buffering) &&
+            rounded.round() != _bufferAheadSec.round()) {
           setState(() => _bufferAheadSec = rounded);
         } else {
           _bufferAheadSec = rounded;
@@ -8101,8 +8133,10 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     subs.add(
       player.stream.bufferingPercentage.listen((pct) {
-        // Lite: só redesenha quando o número inteiro muda
-        if (mounted && pct.round() != _bufferingPct.round()) {
+        // Lite: só redesenha com o aviso visível e número novo
+        if (mounted &&
+            (_opening || _buffering) &&
+            pct.round() != _bufferingPct.round()) {
           setState(() => _bufferingPct = pct);
         }
       }),
@@ -8111,6 +8145,7 @@ class _PlayerPageState extends State<PlayerPage> {
       player.stream.playing.listen((playing) {
         playerPlaying.value = playing;
         if (playing) {
+          _errorHandling = false;
           _keepScreenAwake();
           _stableSince ??= DateTime.now();
           _openWatchdog?.cancel();
@@ -8186,11 +8221,11 @@ class _PlayerPageState extends State<PlayerPage> {
     );
     // salva a cada 2s tocando (e na pausa/fechar): fechar de repente
     // perde no máximo 2 segundos
-    saveTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    saveTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (player.state.playing) _saveProgress();
     });
     _prefetchNext();
-    unawaited(player.setVolume(_volume));
+    unawaited(player.setVolume(_volume).catchError((_) {}));
     // série que entrou sem a lista de episódios (Continuar assistindo
     // do Xtream): busca sozinho p/ o próximo episódio funcionar
     unawaited(_ensureEpisodes());
@@ -8198,7 +8233,16 @@ class _PlayerPageState extends State<PlayerPage> {
     _showControls();
   }
 
+  String _mpvConfigKey = '';
+
   Future<void> _configureMpv() async {
+    // Reconfigurar o mpv a cada abertura (dezenas de propriedades)
+    // engasgava o Lite; só reaplica se a configuração mudou.
+    final key = '$_safePlayback|${PlayerSettings.decoder}|'
+        '${PlayerSettings.audioHardware}|${PlayerSettings.pixelOpenGl}|'
+        '${PlayerSettings.bufferLimitMb}';
+    if (key == _mpvConfigKey) return;
+    _mpvConfigKey = key;
     try {
       final native = player.platform;
       if (native is NativePlayer) {
@@ -8208,13 +8252,13 @@ class _PlayerPageState extends State<PlayerPage> {
         // buffer adaptativo com teto de memória do Lite: faixa leve
         // guarda mais segundos (rede fraca aguenta), faixa pesada
         // guarda menos segundos — o teto em MB nunca sobe.
-        await native.setProperty('cache-secs', '20');
-        await native.setProperty('demuxer-readahead-secs', '12');
-        final limitBytes = PlayerSettings.bufferLimitMb * 1024 * 1024;
+        await native.setProperty('cache-secs', '15');
+        await native.setProperty('demuxer-readahead-secs', '8');
+        final limitBytes = min(PlayerSettings.bufferLimitMb, 16) * 1024 * 1024;
         await native.setProperty('demuxer-max-bytes', '$limitBytes');
         await native.setProperty(
           'demuxer-max-back-bytes',
-          '${limitBytes ~/ 6}',
+          '${limitBytes ~/ 8}',
         );
         // decoder/áudio/pixel das Configurações, cada um com
         // fallback seguro: se o mpv recusar, o resto continua.
@@ -8243,22 +8287,24 @@ class _PlayerPageState extends State<PlayerPage> {
         await native.setProperty('network-timeout', '15');
         // NUNCA forçar qualidade máxima no Fire TV Lite: teto
         // conservador; se travar, desce e não volta a subir no vídeo.
-        await native.setProperty('hls-bitrate', '4000000');
-        await native.setProperty('vd-lavc-threads', '2');
+        await native.setProperty('hls-bitrate', '3500000');
+        await native.setProperty(
+          'vd-lavc-threads',
+          PlayerSettings.decoder == 'software' ? '2' : '1',
+        );
       }
     } catch (_) {}
   }
 
   List<VideoTrack> _videoTracks() {
-    final tracks =
-        player.state.tracks.video
-            .where((t) => t.id != 'auto' && t.id != 'no')
-            .toList()
-          ..sort((a, b) {
-            final ah = a.h ?? 0, bh = b.h ?? 0;
-            if (ah != bh) return ah.compareTo(bh);
-            return (a.bitrate ?? 0).compareTo(b.bitrate ?? 0);
-          });
+    final tracks = player.state.tracks.video
+        .where((t) => t.id != 'auto' && t.id != 'no')
+        .toList()
+      ..sort((a, b) {
+        final ah = a.h ?? 0, bh = b.h ?? 0;
+        if (ah != bh) return ah.compareTo(bh);
+        return (a.bitrate ?? 0).compareTo(b.bitrate ?? 0);
+      });
     return tracks;
   }
 
@@ -8312,7 +8358,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _autoQuality = true;
     _manualTrackId = null;
     _qualityWatchdog?.cancel();
-    await _setHlsBitrateCap(4000000);
+    await _setHlsBitrateCap(3500000);
     await player.setVideoTrack(VideoTrack.auto());
     _qualityCapped = false;
     _debugQuality('automática (teto 4 Mbps / 1080p)');
@@ -8390,7 +8436,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final h = player.state.track.video.h ?? 0;
     if (h <= 0 || h == _bufferTunedFor) return;
     _bufferTunedFor = h;
-    final secs = h <= 480 ? 30 : (h <= 720 ? 20 : 12);
+    final secs = h <= 480 ? 24 : (h <= 720 ? 16 : 10);
     unawaited(() async {
       try {
         final native = player.platform;
@@ -8589,19 +8635,25 @@ class _PlayerPageState extends State<PlayerPage> {
       await _configureMpv().timeout(const Duration(seconds: 3));
     } catch (_) {}
     if (!mounted || token != _openToken || _closing) return;
-    await player.open(
-      Media(
-        url.replaceAll(' ', '%20'),
-        start: startMs > 3000 ? Duration(milliseconds: startMs) : null,
-        httpHeaders: const {
-          'User-Agent':
-              'Mozilla/5.0 (Linux; Android 11; Fire TV) '
-              'AppleWebKit/537.36 (KHTML, like Gecko) '
-              'Chrome/120.0 Safari/537.36',
-          'Accept': '*/*',
-        },
-      ),
-    );
+    try {
+      await player.open(
+        Media(
+          url.replaceAll(' ', '%20'),
+          start: startMs > 3000 ? Duration(milliseconds: startMs) : null,
+          httpHeaders: const {
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 11; Fire TV) '
+                'AppleWebKit/537.36 (KHTML, like Gecko) '
+                'Chrome/120.0 Safari/537.36',
+            'Accept': '*/*',
+          },
+        ),
+      );
+    } catch (_) {
+      // Abertura que lança não derruba o app nem gira p/ sempre:
+      // cai na recuperação normal (formato seguro/qualidade/retry).
+      if (mounted && token == _openToken && !_closing) _onError();
+      return;
+    }
     if (!mounted || token != _openToken) return;
     // legenda desligada por padrão: o motor pode auto-selecionar a
     // faixa ao carregar, então desliga já e confirma nas primeiras
@@ -8634,7 +8686,10 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _onError() {
-    if (!mounted || _closing) return;
+    if (!mounted || _closing || _errorHandling) return;
+    _errorHandling = true;
+    // Libera p/ a próxima falha real depois da recuperação agendada
+    Timer(const Duration(seconds: 3), () => _errorHandling = false);
     _saveProgress(forceWrite: true); // ponto exato antes de reconectar
     if (PlayerSettings.streamFormat != 'padrao' &&
         !_triedAltFormat &&
@@ -8907,8 +8962,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _feedback('Aguarde o vídeo carregar.');
       return;
     }
-    final recent =
-        _seekTarget != null &&
+    final recent = _seekTarget != null &&
         DateTime.now().difference(_seekAt) < const Duration(seconds: 2);
     final base = recent ? _seekTarget! : player.state.position;
     _seekTo(
@@ -9175,9 +9229,8 @@ class _PlayerPageState extends State<PlayerPage> {
           .where((t) => t.id != 'auto' && t.id != 'no')
           .toList();
       final curId = player.state.track.subtitle.id;
-      final cur = curId == 'no'
-          ? 0
-          : tracks.indexWhere((t) => t.id == curId) + 1;
+      final cur =
+          curId == 'no' ? 0 : tracks.indexWhere((t) => t.id == curId) + 1;
       _openMenu(
         'Legenda  (→ Posição)',
         [
@@ -9433,8 +9486,12 @@ class _PlayerPageState extends State<PlayerPage> {
         systemNavigationBarIconBrightness: Brightness.light,
       ),
     );
-    player.stop();
-    player.dispose();
+    try {
+      player.stop();
+    } catch (_) {}
+    try {
+      player.dispose();
+    } catch (_) {}
     super.dispose();
   }
 
@@ -9465,8 +9522,7 @@ class _PlayerPageState extends State<PlayerPage> {
         k == LogicalKeyboardKey.audioVolumeMute) {
       return false;
     }
-    final isSelect =
-        k == LogicalKeyboardKey.select ||
+    final isSelect = k == LogicalKeyboardKey.select ||
         k == LogicalKeyboardKey.enter ||
         k == LogicalKeyboardKey.numpadEnter ||
         k == LogicalKeyboardKey.space ||
@@ -9479,8 +9535,7 @@ class _PlayerPageState extends State<PlayerPage> {
             k == LogicalKeyboardKey.arrowRight)) {
       navClick();
     }
-    final isBack =
-        k == LogicalKeyboardKey.escape ||
+    final isBack = k == LogicalKeyboardKey.escape ||
         k == LogicalKeyboardKey.browserBack ||
         k == LogicalKeyboardKey.goBack;
     // O mesmo OK/Voltar que abriu o player (ou repetição imediata do
@@ -9787,9 +9842,8 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
             child: Icon(
               a.icon,
-              size: a.icon == Icons.pause || a.icon == Icons.play_arrow
-                  ? 34
-                  : 28,
+              size:
+                  a.icon == Icons.pause || a.icon == Icons.play_arrow ? 34 : 28,
               color: Colors.white,
               shadows: selected
                   ? null
@@ -9864,8 +9918,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                 // ficava alta, longe da borda inferior
                                 subtitleViewConfiguration:
                                     const SubtitleViewConfiguration(
-                                      visible: false,
-                                    ),
+                                  visible: false,
+                                ),
                                 width: MediaQuery.of(context).size.width,
                                 height: MediaQuery.of(context).size.height,
                                 fit: fits[aspectIdx],
@@ -9943,9 +9997,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                         backgroundColor: _errorSel == 0
                                             ? accent
                                             : Colors.white24,
-                                        foregroundColor: _errorSel == 0
-                                            ? ink
-                                            : Colors.white,
+                                        foregroundColor:
+                                            _errorSel == 0 ? ink : Colors.white,
                                         side: _errorSel == 0
                                             ? const BorderSide(
                                                 color: Colors.white,
@@ -9967,9 +10020,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                         backgroundColor: _errorSel == 1
                                             ? accent
                                             : Colors.white24,
-                                        foregroundColor: _errorSel == 1
-                                            ? ink
-                                            : Colors.white,
+                                        foregroundColor:
+                                            _errorSel == 1 ? ink : Colors.white,
                                         side: _errorSel == 1
                                             ? const BorderSide(
                                                 color: Colors.white,
@@ -10115,8 +10167,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                           color: sel
                                               ? accent
                                               : current
-                                              ? Colors.white24
-                                              : Colors.transparent,
+                                                  ? Colors.white24
+                                                  : Colors.transparent,
                                           child: Column(
                                             mainAxisAlignment:
                                                 MainAxisAlignment.center,
@@ -10128,9 +10180,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  color: sel
-                                                      ? ink
-                                                      : Colors.white,
+                                                  color:
+                                                      sel ? ink : Colors.white,
                                                   fontSize: 17,
                                                   height: 1.1,
                                                   fontWeight: sel
@@ -10281,10 +10332,10 @@ class _PlayerPageState extends State<PlayerPage> {
                               Text(
                                 item.kind == Kind.series && item.episode > 0
                                     ? '${episodeLabel(item)}'
-                                          '${AppState.isWatched(item) ? '  ✓ Assistido' : ''}'
+                                        '${AppState.isWatched(item) ? '  ✓ Assistido' : ''}'
                                     : (isLive
-                                          ? 'Ao vivo • ${item.group}'
-                                          : item.group),
+                                        ? 'Ao vivo • ${item.group}'
+                                        : item.group),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -10319,9 +10370,9 @@ class _PlayerPageState extends State<PlayerPage> {
                                     ).toDouble();
                                     final shownSec =
                                         _scrubMode && _scrubPreview != null
-                                        ? _scrubPreview!
-                                        : (scrubValue ??
-                                              pos.inSeconds.toDouble());
+                                            ? _scrubPreview!
+                                            : (scrubValue ??
+                                                pos.inSeconds.toDouble());
                                     // buffer baixado atrás do progresso
                                     final bufferedSec =
                                         (player.state.buffer.inSeconds)
@@ -10340,31 +10391,32 @@ class _PlayerPageState extends State<PlayerPage> {
                                                   builder: (_, box) => Stack(
                                                     children: [
                                                       Container(
-                                                        height: _scrubMode
-                                                            ? 6
-                                                            : 3,
-                                                        decoration: BoxDecoration(
+                                                        height:
+                                                            _scrubMode ? 6 : 3,
+                                                        decoration:
+                                                            BoxDecoration(
                                                           color: Colors.white24,
                                                           borderRadius:
-                                                              BorderRadius.circular(
-                                                                99,
-                                                              ),
+                                                              BorderRadius
+                                                                  .circular(
+                                                            99,
+                                                          ),
                                                         ),
                                                       ),
                                                       Container(
-                                                        height: _scrubMode
-                                                            ? 6
-                                                            : 3,
-                                                        width:
-                                                            box.maxWidth *
+                                                        height:
+                                                            _scrubMode ? 6 : 3,
+                                                        width: box.maxWidth *
                                                             (bufferedSec /
                                                                 maxV),
-                                                        decoration: BoxDecoration(
+                                                        decoration:
+                                                            BoxDecoration(
                                                           color: Colors.white60,
                                                           borderRadius:
-                                                              BorderRadius.circular(
-                                                                99,
-                                                              ),
+                                                              BorderRadius
+                                                                  .circular(
+                                                            99,
+                                                          ),
                                                         ),
                                                       ),
                                                     ],
@@ -10382,17 +10434,16 @@ class _PlayerPageState extends State<PlayerPage> {
                                                     thumbColor: _scrubMode
                                                         ? accent
                                                         : Colors.white,
-                                                    overlayColor: accent
-                                                        .withValues(
-                                                          alpha: 0.25,
-                                                        ),
-                                                    trackHeight: _scrubMode
-                                                        ? 6
-                                                        : 3,
+                                                    overlayColor:
+                                                        accent.withValues(
+                                                      alpha: 0.25,
+                                                    ),
+                                                    trackHeight:
+                                                        _scrubMode ? 6 : 3,
                                                     thumbShape:
                                                         const RoundSliderThumbShape(
-                                                          enabledThumbRadius: 7,
-                                                        ),
+                                                      enabledThumbRadius: 7,
+                                                    ),
                                                   ),
                                                   child: Slider(
                                                     value: shownSec.clamp(
@@ -10464,11 +10515,9 @@ class _PlayerPageState extends State<PlayerPage> {
                                     return Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        for (
-                                          var j = 0;
-                                          j < idx.length;
-                                          j++
-                                        ) ...[
+                                        for (var j = 0;
+                                            j < idx.length;
+                                            j++) ...[
                                           if (j > 0) const SizedBox(width: 12),
                                           _actionButton(idx[j], list[idx[j]]),
                                         ],
@@ -10674,9 +10723,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                           Icon(
                                             Icons.replay,
                                             size: 18,
-                                            color: _sel == -4
-                                                ? ink
-                                                : Colors.white,
+                                            color:
+                                                _sel == -4 ? ink : Colors.white,
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
@@ -10713,9 +10761,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                       vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: _sel == -3
-                                          ? accent
-                                          : Colors.black54,
+                                      color:
+                                          _sel == -3 ? accent : Colors.black54,
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
                                         color: _sel == -3
@@ -10972,8 +11019,7 @@ class _DetailPageState extends State<DetailPage> {
     if (event is KeyUpEvent || !mounted || _playerOpen) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     final k = event.logicalKey;
-    final arrow =
-        k == LogicalKeyboardKey.arrowUp ||
+    final arrow = k == LogicalKeyboardKey.arrowUp ||
         k == LogicalKeyboardKey.arrowDown ||
         k == LogicalKeyboardKey.arrowLeft ||
         k == LogicalKeyboardKey.arrowRight;
@@ -11090,18 +11136,17 @@ class _DetailPageState extends State<DetailPage> {
       }
       // fila completa e ordenada: é ela que o player usa para pular
       // episódio e seguir para a próxima temporada
-      final indexed =
-          <(int, Item)>[
-            for (var i = 0; i < episodes.length; i++) (i, episodes[i]),
-          ]..sort((a, b) {
-            if (a.$2.season != b.$2.season) {
-              return a.$2.season.compareTo(b.$2.season);
-            }
-            if (a.$2.episode != b.$2.episode) {
-              return a.$2.episode.compareTo(b.$2.episode);
-            }
-            return a.$1.compareTo(b.$1);
-          });
+      final indexed = <(int, Item)>[
+        for (var i = 0; i < episodes.length; i++) (i, episodes[i]),
+      ]..sort((a, b) {
+          if (a.$2.season != b.$2.season) {
+            return a.$2.season.compareTo(b.$2.season);
+          }
+          if (a.$2.episode != b.$2.episode) {
+            return a.$2.episode.compareTo(b.$2.episode);
+          }
+          return a.$1.compareTo(b.$1);
+        });
       episodes = [for (final e in indexed) e.$2];
     } catch (e) {
       error = 'Não consegui carregar os episódios. Tente de novo.';
@@ -11112,12 +11157,11 @@ class _DetailPageState extends State<DetailPage> {
       (seasons[e.season] ??= []).add(e);
     }
     seasonKeys = seasons.keys.toList()..sort();
-    suggested =
-        (AppState.catalog?.suggested['${it.kind.index}|${it.group}'] ??
-                const <Item>[])
-            .where((e) => e.key != it.key)
-            .take(30)
-            .toList();
+    suggested = (AppState.catalog?.suggested['${it.kind.index}|${it.group}'] ??
+            const <Item>[])
+        .where((e) => e.key != it.key)
+        .take(30)
+        .toList();
     if (mounted) {
       loading = false;
       if (!_playerOpen) setState(() {});
@@ -11342,25 +11386,23 @@ class _DetailPageState extends State<DetailPage> {
       }
       continueIdx = (last + 1).clamp(0, episodes.length - 1);
     }
-    final continueEp = continueIdx >= 0 && episodes.isNotEmpty
-        ? episodes[continueIdx]
-        : null;
-    final hasProgress =
-        AppState.progressOf(it) > 0 ||
+    final continueEp =
+        continueIdx >= 0 && episodes.isNotEmpty ? episodes[continueIdx] : null;
+    final hasProgress = AppState.progressOf(it) > 0 ||
         episodes.any((e) => AppState.progressOf(e) > 0);
     final seriesProgress = episodes.isEmpty
         ? AppState.progressFraction(it)
         : episodes.fold<double>(
-                0,
-                (sum, e) =>
-                    sum +
-                    (AppState.isWatched(e)
-                        ? 1
-                        : (AppState.progressOf(e) > 0
-                              ? AppState.progressFraction(e)
-                              : (AppState.durationMsOf(e) > 0 ? 1 : 0))),
-              ) /
-              episodes.length;
+              0,
+              (sum, e) =>
+                  sum +
+                  (AppState.isWatched(e)
+                      ? 1
+                      : (AppState.progressOf(e) > 0
+                          ? AppState.progressFraction(e)
+                          : (AppState.durationMsOf(e) > 0 ? 1 : 0))),
+            ) /
+            episodes.length;
     // linha de classificação/temporadas/qualidade (só o que a fonte
     // informa: nota, ano, nº de temporadas, qualidade e áudio)
     final rating = it.rating.isNotEmpty && it.rating != '0'
@@ -11400,12 +11442,11 @@ class _DetailPageState extends State<DetailPage> {
     final currentSeason = seasons.isEmpty
         ? 0
         : (selectedSeason != null && seasons.containsKey(selectedSeason))
-        ? selectedSeason!
-        : seasonKeys.first;
+            ? selectedSeason!
+            : seasonKeys.first;
     final eps = seasons[currentSeason] ?? const <Item>[];
-    final related = tabName == 'Relacionados'
-        ? _related(const {})
-        : const <Item>[];
+    final related =
+        tabName == 'Relacionados' ? _related(const {}) : const <Item>[];
     // Matriz de navegação na ordem visual da tela.
     _rows = [
       ('back', const ['back']),
@@ -11518,16 +11559,16 @@ class _DetailPageState extends State<DetailPage> {
                                 epWatched
                                     ? '✓ Assistido'
                                     : (epDurMs > 0
-                                          ? (epPosMs > 0
-                                                ? 'Faltam ${fmtDur(Duration(milliseconds: epDurMs - epPosMs))} de ${fmtDur(Duration(milliseconds: epDurMs))}'
-                                                : fmtDur(
-                                                    Duration(
-                                                      milliseconds: epDurMs,
-                                                    ),
-                                                  ))
-                                          : (epProg > 0
-                                                ? 'Em andamento'
-                                                : 'Não assistido')),
+                                        ? (epPosMs > 0
+                                            ? 'Faltam ${fmtDur(Duration(milliseconds: epDurMs - epPosMs))} de ${fmtDur(Duration(milliseconds: epDurMs))}'
+                                            : fmtDur(
+                                                Duration(
+                                                  milliseconds: epDurMs,
+                                                ),
+                                              ))
+                                        : (epProg > 0
+                                            ? 'Em andamento'
+                                            : 'Não assistido')),
                                 style: TextStyle(fontSize: 14, color: muted),
                               ),
                             ],
@@ -11904,30 +11945,27 @@ class _DetailPageState extends State<DetailPage> {
                                               style: ButtonStyle(
                                                 minimumSize:
                                                     const WidgetStatePropertyAll(
-                                                      Size(240, 44),
-                                                    ),
+                                                  Size(240, 44),
+                                                ),
                                                 backgroundColor:
                                                     const WidgetStatePropertyAll(
-                                                      brandRed,
-                                                    ),
+                                                  brandRed,
+                                                ),
                                                 foregroundColor:
                                                     const WidgetStatePropertyAll(
-                                                      Colors.white,
-                                                    ),
-                                                side:
-                                                    WidgetStateProperty.resolveWith(
-                                                      (states) => BorderSide(
-                                                        color:
-                                                            states.contains(
-                                                              WidgetState
-                                                                  .focused,
-                                                            )
-                                                            ? Colors.white
-                                                            : Colors
-                                                                  .transparent,
-                                                        width: 3,
-                                                      ),
-                                                    ),
+                                                  Colors.white,
+                                                ),
+                                                side: WidgetStateProperty
+                                                    .resolveWith(
+                                                  (states) => BorderSide(
+                                                    color: states.contains(
+                                                      WidgetState.focused,
+                                                    )
+                                                        ? Colors.white
+                                                        : Colors.transparent,
+                                                    width: 3,
+                                                  ),
+                                                ),
                                               ),
                                               onPressed: () async {
                                                 if (!isSeries) {
@@ -11972,10 +12010,10 @@ class _DetailPageState extends State<DetailPage> {
                                                 continueEp != null &&
                                                         continueEp.episode > 0
                                                     ? '${hasProgress ? 'Continuar' : 'Assistir'} '
-                                                          'Temporada ${continueEp.season} · Episódio ${continueEp.episode}'
+                                                        'Temporada ${continueEp.season} · Episódio ${continueEp.episode}'
                                                     : (hasProgress
-                                                          ? 'Continuar'
-                                                          : 'Assistir'),
+                                                        ? 'Continuar'
+                                                        : 'Assistir'),
                                                 style: const TextStyle(
                                                   fontSize: 14,
                                                   fontWeight:
@@ -12034,8 +12072,8 @@ class _DetailPageState extends State<DetailPage> {
                                             ),
                                             valueColor:
                                                 const AlwaysStoppedAnimation(
-                                                  accent,
-                                                ),
+                                              accent,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -12249,8 +12287,7 @@ List<Item> dedupeSeries(List<Item> list) {
       // fica: trocar só pelo id Xtream descartava logo válido.
       final curBad = isBadArtworkUrl(cur.logo, backdrop: false);
       final newBad = isBadArtworkUrl(i.logo, backdrop: false);
-      final winner =
-          (curBad && !newBad) ||
+      final winner = (curBad && !newBad) ||
               (curBad == newBad &&
                   cur.xtreamSeriesId.isEmpty &&
                   i.xtreamSeriesId.isNotEmpty)
@@ -12258,13 +12295,11 @@ List<Item> dedupeSeries(List<Item> list) {
           : cur;
       final donor = identical(winner, i) ? cur : i;
       byKey[k] = winner.withArtwork(
-        logo:
-            isBadArtworkUrl(winner.logo, backdrop: false) &&
+        logo: isBadArtworkUrl(winner.logo, backdrop: false) &&
                 !isBadArtworkUrl(donor.logo, backdrop: false)
             ? donor.logo
             : null,
-        backdrop:
-            isBadArtworkUrl(winner.backdrop, backdrop: true) &&
+        backdrop: isBadArtworkUrl(winner.backdrop, backdrop: true) &&
                 !isBadArtworkUrl(donor.backdrop, backdrop: true)
             ? donor.backdrop
             : null,
@@ -12526,17 +12561,17 @@ class _TopMenuItemState extends State<_TopMenuItem> {
             color: focused
                 ? Colors.white
                 : (widget.selected
-                      ? (widget.overlay
-                            ? Colors.white.withValues(alpha: 0.18)
-                            : panel)
-                      : Colors.transparent),
+                    ? (widget.overlay
+                        ? Colors.white.withValues(alpha: 0.18)
+                        : panel)
+                    : Colors.transparent),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: focused
                   ? Colors.white
                   : (widget.selected
-                        ? Colors.white.withValues(alpha: 0.75)
-                        : Colors.transparent),
+                      ? Colors.white.withValues(alpha: 0.75)
+                      : Colors.transparent),
               width: focused ? 4 : 1,
             ),
           ),
@@ -12788,18 +12823,18 @@ class _BrowsePageState extends State<BrowsePage> {
       widget.kind != null;
 
   int get _selectedMenuIndex => switch (widget.kind) {
-    Kind.live => 1,
-    Kind.movie => 2,
-    Kind.series => 3,
-    null => 0,
-  };
+        Kind.live => 1,
+        Kind.movie => 2,
+        Kind.series => 3,
+        null => 0,
+      };
 
   String get _kindKey => switch (widget.kind) {
-    Kind.live => 'live',
-    Kind.movie => 'movie',
-    Kind.series => 'series',
-    null => 'all',
-  };
+        Kind.live => 'live',
+        Kind.movie => 'movie',
+        Kind.series => 'series',
+        null => 'all',
+      };
 
   List<String> get _groups {
     if (!_hasCategories) return const [];
@@ -12809,12 +12844,12 @@ class _BrowsePageState extends State<BrowsePage> {
 
   // (id, rótulo) das categorias na ordem da tela
   List<(String, String)> get _categories => [
-    ('continuar', 'Continuar assistindo'),
-    ('recentes', 'Vistos recentes'),
-    ('todos', 'Todos'),
-    ('favoritos', 'Favoritos'),
-    for (final g in _groups) ('grupo:$g', g),
-  ];
+        ('continuar', 'Continuar assistindo'),
+        ('recentes', 'Vistos recentes'),
+        ('todos', 'Todos'),
+        ('favoritos', 'Favoritos'),
+        for (final g in _groups) ('grupo:$g', g),
+      ];
 
   String get _catLabel {
     for (final c in _categories) {
@@ -12830,8 +12865,7 @@ class _BrowsePageState extends State<BrowsePage> {
   String _shownKey = '';
   List<Item> _shownCache = const [];
 
-  String get _sig =>
-      '${CinemaPrefs.parentalEnabled}|${AppState.pid}|'
+  String get _sig => '${CinemaPrefs.parentalEnabled}|${AppState.pid}|'
       '${AppState.historyVersion}|'
       '${widget.kind == null ? '' : CinemaPrefs.hiddenCategories(widget.kind!).join(',')}';
 
@@ -12925,19 +12959,19 @@ class _BrowsePageState extends State<BrowsePage> {
       case 'az':
         indexed.sort(
           (a, b) => a.$2.displayTitle.toLowerCase().compareTo(
-            b.$2.displayTitle.toLowerCase(),
-          ),
+                b.$2.displayTitle.toLowerCase(),
+              ),
         );
       case 'nota':
         indexed.sort((a, b) {
-          final r = CinemaPrefs.ratingOf(b.$2)
-              .compareTo(CinemaPrefs.ratingOf(a.$2));
+          final r =
+              CinemaPrefs.ratingOf(b.$2).compareTo(CinemaPrefs.ratingOf(a.$2));
           return r != 0 ? r : a.$1.compareTo(b.$1);
         });
       case 'ano':
         indexed.sort((a, b) {
-          final r = CinemaPrefs.yearOf(b.$2)
-              .compareTo(CinemaPrefs.yearOf(a.$2));
+          final r =
+              CinemaPrefs.yearOf(b.$2).compareTo(CinemaPrefs.yearOf(a.$2));
           return r != 0 ? r : a.$1.compareTo(b.$1);
         });
       default: // adicionados: data do provedor, senão ordem da lista
@@ -13281,13 +13315,13 @@ class _BrowsePageState extends State<BrowsePage> {
             selected: widget.favOnly
                 ? 'favs'
                 : widget.recentOnly
-                ? 'novidades'
-                : switch (widget.kind) {
-                    Kind.live => 'live',
-                    Kind.movie => 'movie',
-                    Kind.series => 'series',
-                    null => 'inicio',
-                  },
+                    ? 'novidades'
+                    : switch (widget.kind) {
+                        Kind.live => 'live',
+                        Kind.movie => 'movie',
+                        Kind.series => 'series',
+                        null => 'inicio',
+                      },
             focusNodes: _menuNodes,
             onFocusIndex: (i) {
               _zone = 0;
@@ -13433,10 +13467,10 @@ class _BrowsePageState extends State<BrowsePage> {
                                           _catId == 'continuar'
                                               ? 'Nada em andamento ainda. Comece um título e ele aparece aqui para continuar de onde parou.'
                                               : _catId == 'favoritos'
-                                              ? 'Nenhum favorito aqui ainda. Use o coração nos detalhes para favoritar.'
-                                              : _catId == 'recentes'
-                                              ? 'Nada visto recentemente neste perfil.'
-                                              : 'Nada em ${widget.title} ainda. Adicione uma lista para ver o conteúdo aqui.',
+                                                  ? 'Nenhum favorito aqui ainda. Use o coração nos detalhes para favoritar.'
+                                                  : _catId == 'recentes'
+                                                      ? 'Nada visto recentemente neste perfil.'
+                                                      : 'Nada em ${widget.title} ainda. Adicione uma lista para ver o conteúdo aqui.',
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
                                             fontSize: 18,
@@ -13491,12 +13525,12 @@ class _BrowsePageState extends State<BrowsePage> {
                                   ),
                                   gridDelegate:
                                       SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: _cols,
-                                        // pôster 2:3 + nome embaixo
-                                        childAspectRatio: 0.55,
-                                        crossAxisSpacing: 0,
-                                        mainAxisSpacing: 0,
-                                      ),
+                                    crossAxisCount: _cols,
+                                    // pôster 2:3 + nome embaixo
+                                    childAspectRatio: 0.55,
+                                    crossAxisSpacing: 0,
+                                    mainAxisSpacing: 0,
+                                  ),
                                   itemCount: min(shown.length, _gridLimit),
                                   itemBuilder: (_, i) => Poster(
                                     key: ValueKey('grade-${shown[i].key}'),
@@ -13559,10 +13593,10 @@ class _LivePageState extends State<LivePage> {
   }
 
   List<(String, String)> get _categories => [
-    ('favoritos', 'Favoritos'),
-    ('todos', 'Todos'),
-    for (final g in _groups) ('grupo:$g', g),
-  ];
+        ('favoritos', 'Favoritos'),
+        ('todos', 'Todos'),
+        for (final g in _groups) ('grupo:$g', g),
+      ];
 
   List<Item> get _allLive =>
       CinemaPrefs.visibleItems(AppState.catalog?.live ?? const <Item>[]);
@@ -13572,8 +13606,7 @@ class _LivePageState extends State<LivePage> {
   Map<String, int> _countsCache = const {};
   String _countsKey = '';
   int _countFor(String id) {
-    final key =
-        '${AppState.catalogVersion}|${CinemaPrefs.parentalEnabled}|'
+    final key = '${AppState.catalogVersion}|${CinemaPrefs.parentalEnabled}|'
         '${CinemaPrefs.hiddenCategories(Kind.live).join(',')}|'
         '${AppState.favs.length}';
     if (_countsKey != key) {
@@ -13637,10 +13670,10 @@ class _LivePageState extends State<LivePage> {
   }
 
   List<String> _actionsFor(Item? it) => [
-    'assistir',
-    'favoritar',
-    if (it != null && it.hasCatchup) 'voltar-tempo',
-  ];
+        'assistir',
+        'favoritar',
+        if (it != null && it.hasCatchup) 'voltar-tempo',
+      ];
 
   FocusNode _catNode(int i) => _catNodes.putIfAbsent(i, FocusNode.new);
   FocusNode _chanNode(int i) => _chanNodes.putIfAbsent(i, FocusNode.new);
@@ -14296,8 +14329,8 @@ class _LivePageState extends State<LivePage> {
                                                       backdrop: true,
                                                       cacheWidth: 88,
                                                       cacheHeight: 64,
-                                                      fallback:
-                                                          const SizedBox.shrink(),
+                                                      fallback: const SizedBox
+                                                          .shrink(),
                                                     ),
                                                   ),
                                                 ),
@@ -14412,8 +14445,7 @@ class _SearchPageState extends State<SearchPage> {
   KeyEventResult _handleKeyArrow(KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
-    final isArrow =
-        k == LogicalKeyboardKey.arrowUp ||
+    final isArrow = k == LogicalKeyboardKey.arrowUp ||
         k == LogicalKeyboardKey.arrowDown ||
         k == LogicalKeyboardKey.arrowLeft ||
         k == LogicalKeyboardKey.arrowRight;
@@ -14555,11 +14587,9 @@ class _SearchPageState extends State<SearchPage> {
             liveFound++;
           }
         }
-        for (
-          var start = 0;
-          start < cat.searchPool.length && out.length < 120;
-          start += 4000
-        ) {
+        for (var start = 0;
+            start < cat.searchPool.length && out.length < 120;
+            start += 4000) {
           if (token != _searchToken) return;
           final end = min(start + 4000, cat.searchPool.length);
           for (var i = start; i < end && out.length < 120; i++) {
@@ -14669,7 +14699,7 @@ class _SearchPageState extends State<SearchPage> {
                                 const gap = 5.0;
                                 final keyW =
                                     (viewport.maxWidth - (cols - 1) * gap) /
-                                    cols;
+                                        cols;
                                 final cells = _keyCells(cols);
                                 final rowCount = cells.last.$1 + 1;
                                 // Tecla dimensionada pela altura que sobra:
@@ -14678,11 +14708,10 @@ class _SearchPageState extends State<SearchPage> {
                                 // TV) sem precisar rolar. Só em tela muito
                                 // baixa ele rola — e aí _revealKey revela
                                 // a tecla focada nos dois sentidos.
-                                final keyH =
-                                    ((viewport.maxHeight -
-                                                (rowCount - 1) * gap) /
-                                            rowCount)
-                                        .clamp(28.0, 42.0);
+                                final keyH = ((viewport.maxHeight -
+                                            (rowCount - 1) * gap) /
+                                        rowCount)
+                                    .clamp(28.0, 42.0);
                                 Widget keyButton(int i) {
                                   final span = cells[i].$3;
                                   final w = keyW * span + (span - 1) * gap;
@@ -14722,15 +14751,17 @@ class _SearchPageState extends State<SearchPage> {
                                       child: i < keys.length
                                           ? Text(isSpace ? '␣' : keys[i])
                                           : i == keys.length
-                                          ? const Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(Icons.backspace, size: 18),
-                                                SizedBox(width: 4),
-                                                Text('Apagar'),
-                                              ],
-                                            )
-                                          : const Text('Limpar'),
+                                              ? const Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(Icons.backspace,
+                                                        size: 18),
+                                                    SizedBox(width: 4),
+                                                    Text('Apagar'),
+                                                  ],
+                                                )
+                                              : const Text('Limpar'),
                                     ),
                                   );
                                 }
@@ -14748,11 +14779,9 @@ class _SearchPageState extends State<SearchPage> {
                                         for (var r = 0; r < rowCount; r++) ...[
                                           Row(
                                             children: [
-                                              for (
-                                                var i = 0;
-                                                i < cells.length;
-                                                i++
-                                              )
+                                              for (var i = 0;
+                                                  i < cells.length;
+                                                  i++)
                                                 if (cells[i].$1 == r) ...[
                                                   if (cells[i].$2 > 0 &&
                                                       i > 0 &&
@@ -14789,11 +14818,11 @@ class _SearchPageState extends State<SearchPage> {
                             ),
                             gridDelegate:
                                 const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 150,
-                                  childAspectRatio: 0.55,
-                                  crossAxisSpacing: 0,
-                                  mainAxisSpacing: 0,
-                                ),
+                              maxCrossAxisExtent: 150,
+                              childAspectRatio: 0.55,
+                              crossAxisSpacing: 0,
+                              mainAxisSpacing: 0,
+                            ),
                             itemCount: min(results.length, 120),
                             itemBuilder: (_, i) => Poster(
                               key: ValueKey('busca-${results[i].key}'),
@@ -15249,11 +15278,10 @@ bool isTop10Title(String title) =>
 
 typedef Top10Rows = ({List<Item> movies, List<Item> series});
 
-String _tmdbTitleKey(String raw) =>
-    seriesKey(raw)
-        .replaceAll(RegExp(r'\b(19|20)\d{2}\b'), ' ')
-        .replaceAll(_spaceRe, ' ')
-        .trim();
+String _tmdbTitleKey(String raw) => seriesKey(raw)
+    .replaceAll(RegExp(r'\b(19|20)\d{2}\b'), ' ')
+    .replaceAll(_spaceRe, ' ')
+    .trim();
 
 List<Item> _crossTmdbTrending(
   Catalog catalog,
@@ -15329,7 +15357,7 @@ List<Item> _crossTmdbTrending(
 /// próprias (máx. 40 entradas cada); v1 antigo é lido e repartido
 /// por `type`, sem rede e sem misturar as fileiras.
 ({int ts, Map<String, List<Map<String, dynamic>>> entries})
-_readTmdbTrendingCache() {
+    _readTmdbTrendingCache() {
   final empty = <String, List<Map<String, dynamic>>>{
     'movie': const [],
     'tv': const [],
@@ -15340,9 +15368,9 @@ _readTmdbTrendingCache() {
       final decoded = jsonDecode(rawV2);
       if (decoded is Map) {
         List<Map<String, dynamic>> readList(Object? value) => [
-          for (final e in (value as List?) ?? const [])
-            if (e is Map) e.cast<String, dynamic>(),
-        ].take(40).toList();
+              for (final e in (value as List?) ?? const [])
+                if (e is Map) e.cast<String, dynamic>(),
+            ].take(40).toList();
         return (
           ts: (decoded['ts'] as num?)?.toInt() ?? 0,
           entries: {
@@ -15416,9 +15444,9 @@ List<Item> top10Items(Catalog? catalog, Kind kind) {
 }
 
 Top10Rows top10Rows(Catalog? catalog) => (
-  movies: top10Items(catalog, Kind.movie),
-  series: top10Items(catalog, Kind.series),
-);
+      movies: top10Items(catalog, Kind.movie),
+      series: top10Items(catalog, Kind.series),
+    );
 
 Future<Top10Rows> refreshTmdbTop10(
   Catalog? catalog, {
@@ -15929,8 +15957,8 @@ class _HomePageState extends State<HomePage> {
       status = AppState.loadWarning.isNotEmpty
           ? AppState.loadWarning
           : sources.length > 1
-          ? '${sources.length} listas carregadas'
-          : '${s.name} carregada';
+              ? '${sources.length} listas carregadas'
+              : '${s.name} carregada';
       if (!force && (PlayerSettings.autoCatalog || !AppState.catalogComplete)) {
         _delayedRefreshTimer?.cancel();
         // Cache enxuto completa logo (2s). Catálogo completo
@@ -15953,9 +15981,8 @@ class _HomePageState extends State<HomePage> {
                     unawaited(
                       loadAllEnabledSources(refresh: true, background: true)
                           .then((_) {
-                            if (mounted) setState(() {});
-                          })
-                          .catchError((_) {}),
+                        if (mounted) setState(() {});
+                      }).catchError((_) {}),
                     );
                   }
                 });
@@ -15965,13 +15992,14 @@ class _HomePageState extends State<HomePage> {
                 () async {
                   await loadAllEnabledSources(refresh: true, background: true);
                   if (mounted) setState(() {});
-                }().catchError((_) {}),
+                }()
+                    .catchError((_) {}),
               );
             },
           );
         _delayedWorkTimer?.cancel();
         _delayedWorkTimer = Timer(const Duration(seconds: 20), () {
-          if (!mounted || playerPlaying.value) return;
+          if (!mounted || playerPlaying.value || topRouteIsPlayer.value) return;
           for (final src in sources) unawaited(refreshEpg(src));
           final cat = AppState.catalog;
           if (cat != null) {
@@ -16007,9 +16035,9 @@ class _HomePageState extends State<HomePage> {
       final it = list[i];
       final eps = it.kind == Kind.series
           ? (AppState.catalog?.episodesBySeries[seriesKey(
-                  it.series.isNotEmpty ? it.series : it.name,
-                )] ??
-                const <Item>[])
+                it.series.isNotEmpty ? it.series : it.name,
+              )] ??
+              const <Item>[])
           : const <Item>[];
       pushPlayer(context, item: it, episodes: eps).then((_) {
         if (mounted) {
@@ -16258,8 +16286,8 @@ class _HomePageState extends State<HomePage> {
     final statusText = loading
         ? loadStage
         : (AppState.loadWarning.isNotEmpty
-              ? AppState.loadWarning
-              : (loadError.isNotEmpty ? loadError : status));
+            ? AppState.loadWarning
+            : (loadError.isNotEmpty ? loadError : status));
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) {
@@ -16442,8 +16470,8 @@ class _HomePageState extends State<HomePage> {
                                           activeLists.isEmpty
                                               ? 'Nenhuma lista ativa'
                                               : activeLists.length == 1
-                                              ? activeLists.first.name
-                                              : '${activeLists.length} listas ativas',
+                                                  ? activeLists.first.name
+                                                  : '${activeLists.length} listas ativas',
                                         ),
                                       ),
                                     ],
@@ -16549,9 +16577,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _removeContinueItem(Item it) async {
-    final name = it.kind == Kind.series && it.series.isNotEmpty
-        ? it.series
-        : it.name;
+    final name =
+        it.kind == Kind.series && it.series.isNotEmpty ? it.series : it.name;
     if (!await confirm(
       context,
       'Remover do Continuar assistindo',
@@ -16600,7 +16627,10 @@ class UpdateChecker {
   static Future<void> check(BuildContext context, {bool manual = false}) async {
     if (_checking) return;
     if (!manual &&
-        (!CinemaPrefs.autoCheck || playerPlaying.value || stabilitySafeMode)) {
+        (!CinemaPrefs.autoCheck ||
+            playerPlaying.value ||
+            topRouteIsPlayer.value ||
+            stabilitySafeMode)) {
       return;
     }
     if (!manual) {
@@ -16617,14 +16647,12 @@ class UpdateChecker {
     try {
       final installed = await installedVersion();
       if (installed <= 0) return;
-      final res = await http
-          .get(
-            Uri.parse(
-              'https://api.github.com/repos/iamfabiogaldino-oss/Cinemaemcasa/releases/latest',
-            ),
-            headers: const {'Accept': 'application/vnd.github+json'},
-          )
-          .timeout(const Duration(seconds: 12));
+      final res = await http.get(
+        Uri.parse(
+          'https://api.github.com/repos/iamfabiogaldino-oss/Cinemaemcasa/releases/latest',
+        ),
+        headers: const {'Accept': 'application/vnd.github+json'},
+      ).timeout(const Duration(seconds: 12));
       if (res.statusCode != 200) {
         if (manual && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -16997,8 +17025,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (event is KeyUpEvent || !mounted) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
     final k = event.logicalKey;
-    final arrow =
-        k == LogicalKeyboardKey.arrowUp ||
+    final arrow = k == LogicalKeyboardKey.arrowUp ||
         k == LogicalKeyboardKey.arrowDown ||
         k == LogicalKeyboardKey.arrowLeft ||
         k == LogicalKeyboardKey.arrowRight;
@@ -17278,9 +17305,9 @@ class _SettingsPageState extends State<SettingsPage> {
       _loadingFull = false;
       _loadFullStatus = ok
           ? 'Lista completa: ${AppState.countsLabel} • '
-                '${AppState.listValidityLabel}'
+              '${AppState.listValidityLabel}'
           : 'Não completou agora (rede/servidor). '
-                '${AppState.countsLabel} • tentando de novo em segundo plano.';
+              '${AppState.countsLabel} • tentando de novo em segundo plano.';
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -17450,9 +17477,8 @@ class _SettingsPageState extends State<SettingsPage> {
         final type = form['type'] ?? 'm3u';
         final src = Source(
           id: newId(),
-          name: (form['name'] ?? '').isEmpty
-              ? 'Lista do celular'
-              : form['name']!,
+          name:
+              (form['name'] ?? '').isEmpty ? 'Lista do celular' : form['name']!,
           type: type,
           url: form['url'] ?? '',
           server: form['server'] ?? '',
@@ -17574,9 +17600,9 @@ class _SettingsPageState extends State<SettingsPage> {
         content: Text(
           CinemaPrefs.parentalEnabled
               ? 'Ativo: categorias adultas ficam ocultas em Filmes, '
-                    'Séries, Ao vivo e na busca.'
+                  'Séries, Ao vivo e na busca.'
               : 'Desligado: todas as categorias da lista aparecem. '
-                    'Ao ligar, categorias adultas somem das telas.',
+                  'Ao ligar, categorias adultas somem das telas.',
         ),
         actions: [
           TextButton(
@@ -17642,11 +17668,14 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _hideCategoriesDialog() async {
-    final kindPicked = await _choiceDialog('Ocultar categorias de…', const [
-      ('live', 'Ao vivo (canais)'),
-      ('movie', 'Filmes'),
-      ('series', 'Séries'),
-    ], 'live');
+    final kindPicked = await _choiceDialog(
+        'Ocultar categorias de…',
+        const [
+          ('live', 'Ao vivo (canais)'),
+          ('movie', 'Filmes'),
+          ('series', 'Séries'),
+        ],
+        'live');
     if (kindPicked == null || !mounted) return;
     final kind = Kind.values.byName(kindPicked);
     final groups = AppState.catalog?.groups[kind.name] ?? const <String>[];
@@ -17700,12 +17729,15 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _clearHistoryDialog() async {
-    final picked = await _choiceDialog('Limpar histórico de…', const [
-      ('live', 'Canais (ao vivo)'),
-      ('movie', 'Filmes'),
-      ('series', 'Séries'),
-      ('all', 'Tudo (canais, filmes e séries)'),
-    ], 'all');
+    final picked = await _choiceDialog(
+        'Limpar histórico de…',
+        const [
+          ('live', 'Canais (ao vivo)'),
+          ('movie', 'Filmes'),
+          ('series', 'Séries'),
+          ('all', 'Tudo (canais, filmes e séries)'),
+        ],
+        'all');
     if (picked == null || !mounted) return;
     if (!await confirm(
       context,
@@ -17728,49 +17760,64 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _subtitlesDialog() async {
     // mesmos ajustes salvos que o player lê ao abrir cada vídeo;
     // a legenda continua desligada ao abrir até ser escolhida lá
-    final picked = await _choiceDialog('Legendas — o que ajustar?', const [
-      ('size', 'Tamanho'),
-      ('color', 'Cor'),
-      ('pos', 'Posição'),
-      ('bg', 'Fundo'),
-    ], 'size');
+    final picked = await _choiceDialog(
+        'Legendas — o que ajustar?',
+        const [
+          ('size', 'Tamanho'),
+          ('color', 'Cor'),
+          ('pos', 'Posição'),
+          ('bg', 'Fundo'),
+        ],
+        'size');
     if (picked == null || !mounted) return;
     switch (picked) {
       case 'size':
-        final v = await _choiceDialog('Tamanho da legenda', const [
-          ('0', 'Pequena'),
-          ('1', 'Média'),
-          ('2', 'Grande'),
-          ('3', 'Extra grande'),
-          ('4', 'Gigante'),
-        ], '${prefs.getInt('sub_size') ?? 1}');
+        final v = await _choiceDialog(
+            'Tamanho da legenda',
+            const [
+              ('0', 'Pequena'),
+              ('1', 'Média'),
+              ('2', 'Grande'),
+              ('3', 'Extra grande'),
+              ('4', 'Gigante'),
+            ],
+            '${prefs.getInt('sub_size') ?? 1}');
         if (v != null) prefs.setInt('sub_size', int.parse(v));
       case 'color':
-        final v = await _choiceDialog('Cor da legenda', const [
-          ('0', 'Branca'),
-          ('1', 'Vermelha clara'),
-          ('2', 'Ciano'),
-          ('3', 'Verde'),
-          ('4', 'Rosa'),
-          ('5', 'Laranja'),
-        ], '${prefs.getInt('sub_color') ?? 0}');
+        final v = await _choiceDialog(
+            'Cor da legenda',
+            const [
+              ('0', 'Branca'),
+              ('1', 'Vermelha clara'),
+              ('2', 'Ciano'),
+              ('3', 'Verde'),
+              ('4', 'Rosa'),
+              ('5', 'Laranja'),
+            ],
+            '${prefs.getInt('sub_color') ?? 0}');
         if (v != null) prefs.setInt('sub_color', int.parse(v));
       case 'pos':
-        final v = await _choiceDialog('Posição da legenda', const [
-          ('0', 'Baixo (centro)'),
-          ('1', 'Baixo (esquerda)'),
-          ('2', 'Baixo (direita)'),
-          ('3', 'Meio (centro)'),
-          ('6', 'Cima (centro)'),
-        ], '${prefs.getInt('sub_pos') ?? 0}');
+        final v = await _choiceDialog(
+            'Posição da legenda',
+            const [
+              ('0', 'Baixo (centro)'),
+              ('1', 'Baixo (esquerda)'),
+              ('2', 'Baixo (direita)'),
+              ('3', 'Meio (centro)'),
+              ('6', 'Cima (centro)'),
+            ],
+            '${prefs.getInt('sub_pos') ?? 0}');
         if (v != null) prefs.setInt('sub_pos', int.parse(v));
       case 'bg':
-        final v = await _choiceDialog('Fundo da legenda', const [
-          ('0', 'Sem fundo'),
-          ('1', 'Fundo leve'),
-          ('2', 'Fundo médio'),
-          ('3', 'Fundo forte'),
-        ], '${prefs.getInt('sub_bg') ?? 2}');
+        final v = await _choiceDialog(
+            'Fundo da legenda',
+            const [
+              ('0', 'Sem fundo'),
+              ('1', 'Fundo leve'),
+              ('2', 'Fundo médio'),
+              ('3', 'Fundo forte'),
+            ],
+            '${prefs.getInt('sub_bg') ?? 2}');
         if (v != null) prefs.setInt('sub_bg', int.parse(v));
     }
     _snack('Ajuste de legenda salvo. Vale para os próximos vídeos.');
@@ -17805,11 +17852,14 @@ class _SettingsPageState extends State<SettingsPage> {
         );
         _restoreSettingsFocus();
       case 'layout':
-        final v = await _choiceDialog('Layout — densidade da grade', const [
-          ('compacta', 'Compacta (mais pôsteres)'),
-          ('normal', 'Normal'),
-          ('grande', 'Grande (pôsteres maiores)'),
-        ], CinemaPrefs.gridDensity);
+        final v = await _choiceDialog(
+            'Layout — densidade da grade',
+            const [
+              ('compacta', 'Compacta (mais pôsteres)'),
+              ('normal', 'Normal'),
+              ('grande', 'Grande (pôsteres maiores)'),
+            ],
+            CinemaPrefs.gridDensity);
         if (v != null) {
           setState(() => CinemaPrefs.setGridDensity(v));
           _snack('Layout salvo. Vale em Filmes e Séries.');
@@ -17819,10 +17869,13 @@ class _SettingsPageState extends State<SettingsPage> {
       case 'limpar-historico':
         await _clearHistoryDialog();
       case 'ordenar-canais':
-        final v = await _choiceDialog('Ordenar canais', const [
-          ('numero', 'Por número (ordem da lista)'),
-          ('nome', 'Por nome (A–Z)'),
-        ], CinemaPrefs.channelSort);
+        final v = await _choiceDialog(
+            'Ordenar canais',
+            const [
+              ('numero', 'Por número (ordem da lista)'),
+              ('nome', 'Por nome (A–Z)'),
+            ],
+            CinemaPrefs.channelSort);
         if (v != null) {
           setState(() => CinemaPrefs.setChannelSort(v));
           _snack('Ordenação de canais salva.');
@@ -17843,10 +17896,13 @@ class _SettingsPageState extends State<SettingsPage> {
         );
         _restoreSettingsFocus();
       case 'formato-hora':
-        final v = await _choiceDialog('Formato da hora (grade de TV)', const [
-          ('24', '24 horas (19:30)'),
-          ('12', '12 horas (7:30 PM)'),
-        ], CinemaPrefs.timeFormat24 ? '24' : '12');
+        final v = await _choiceDialog(
+            'Formato da hora (grade de TV)',
+            const [
+              ('24', '24 horas (19:30)'),
+              ('12', '12 horas (7:30 PM)'),
+            ],
+            CinemaPrefs.timeFormat24 ? '24' : '12');
         if (v != null) {
           setState(() => CinemaPrefs.setTimeFormat24(v == '24'));
           _snack('Formato da hora salvo.');
@@ -17854,12 +17910,15 @@ class _SettingsPageState extends State<SettingsPage> {
       case 'legendas':
         await _subtitlesDialog();
       case 'tipo-aparelho':
-        final v = await _choiceDialog('Tipo de aparelho', const [
-          ('automatico', 'Automático'),
-          ('firetv', 'Fire TV'),
-          ('androidtv', 'Android TV'),
-          ('tvbox', 'TV Box'),
-        ], CinemaPrefs.deviceType);
+        final v = await _choiceDialog(
+            'Tipo de aparelho',
+            const [
+              ('automatico', 'Automático'),
+              ('firetv', 'Fire TV'),
+              ('androidtv', 'Android TV'),
+              ('tvbox', 'TV Box'),
+            ],
+            CinemaPrefs.deviceType);
         if (v != null) {
           setState(() => CinemaPrefs.setDeviceType(v));
           _snack('Tipo de aparelho salvo: ${CinemaPrefs.deviceTypeLabel}.');
@@ -18484,9 +18543,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   _loadFullStatus.isNotEmpty
                       ? _loadFullStatus
                       : '${AppState.catalogStatusLabel}\n'
-                            'Força baixar a lista inteira já e salvar o '
-                            'catálogo completo no aparelho. Se já estiver '
-                            'baixando, aproveita o mesmo download.',
+                          'Força baixar a lista inteira já e salvar o '
+                          'catálogo completo no aparelho. Se já estiver '
+                          'baixando, aproveita o mesmo download.',
                 ),
               ),
             ),
@@ -18808,7 +18867,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       prefs.remove('cache2_${s.id}');
                       await clearFullCatalogCaches(sourceId: s.id);
                     }
-                    AppState.clearHistory(); // memória + disco (antes só o disco)
+                    AppState
+                        .clearHistory(); // memória + disco (antes só o disco)
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -18849,9 +18909,8 @@ class _SettingsPageState extends State<SettingsPage> {
           foregroundColor: WidgetStatePropertyAll(fg),
           side: WidgetStateProperty.resolveWith(
             (states) => BorderSide(
-              color: states.contains(WidgetState.focused)
-                  ? Colors.white
-                  : muted,
+              color:
+                  states.contains(WidgetState.focused) ? Colors.white : muted,
               width: states.contains(WidgetState.focused) ? 5 : 1,
             ),
           ),
@@ -18948,16 +19007,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   List<List<FocusNode>> get _rows => [
-    [_profileNode, if (_hasProfile) _chooseNode],
-    [_m3uNode, _xtreamNode, _qrNode],
-    [_enterNode],
-  ];
+        [_profileNode, if (_hasProfile) _chooseNode],
+        [_m3uNode, _xtreamNode, _qrNode],
+        [_enterNode],
+      ];
 
   KeyEventResult _handleArrows(KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
-    final isArrow =
-        k == LogicalKeyboardKey.arrowUp ||
+    final isArrow = k == LogicalKeyboardKey.arrowUp ||
         k == LogicalKeyboardKey.arrowDown ||
         k == LogicalKeyboardKey.arrowLeft ||
         k == LogicalKeyboardKey.arrowRight;
@@ -18979,8 +19037,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
       (_hasProfile && _hasList
               ? _enterNode
               : _hasProfile
-              ? _m3uNode
-              : _profileNode)
+                  ? _m3uNode
+                  : _profileNode)
           .requestFocus();
       return KeyEventResult.handled;
     }
@@ -19047,10 +19105,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
       _hasList
           ? _enterNode
           : action == 'xtream'
-          ? _xtreamNode
-          : action == 'qr'
-          ? _qrNode
-          : _m3uNode,
+              ? _xtreamNode
+              : action == 'qr'
+                  ? _qrNode
+                  : _m3uNode,
     );
   }
 
@@ -19152,7 +19210,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 Text(
                   _hasList
                       ? '✓ Listas ativas: '
-                            '${sources.where((e) => e.enabled).map((e) => e.name).join(', ')}'
+                          '${sources.where((e) => e.enabled).map((e) => e.name).join(', ')}'
                       : '2. Suas listas',
                   style: const TextStyle(
                     fontSize: 20,
@@ -19230,13 +19288,12 @@ class _SplashPageState extends State<SplashPage>
   void initState() {
     super.initState();
     playerFullscreen.value = true; // tela cheia, sem margem
-    _anim =
-        AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 3400),
-        )..addStatusListener((status) {
-          if (status == AnimationStatus.completed) _finish();
-        });
+    _anim = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3400),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _finish();
+      });
     _anim.forward();
     unawaited(() async {
       await migratePanelListToLocal();
@@ -19433,17 +19490,16 @@ class _CurtainPainter extends CustomPainter {
     );
     // sombra suave na abertura
     final shadow = Paint()
-      ..shader =
-          LinearGradient(
-            begin: left ? Alignment.centerRight : Alignment.centerLeft,
-            end: left ? Alignment.centerLeft : Alignment.centerRight,
-            colors: [
-              Colors.black.withValues(alpha: 0.45 * (1 - open)),
-              Colors.transparent,
-            ],
-          ).createShader(
-            Rect.fromLTWH(left ? edgeX - 60 : edgeX, 0, 60, size.height),
-          );
+      ..shader = LinearGradient(
+        begin: left ? Alignment.centerRight : Alignment.centerLeft,
+        end: left ? Alignment.centerLeft : Alignment.centerRight,
+        colors: [
+          Colors.black.withValues(alpha: 0.45 * (1 - open)),
+          Colors.transparent,
+        ],
+      ).createShader(
+        Rect.fromLTWH(left ? edgeX - 60 : edgeX, 0, 60, size.height),
+      );
     canvas.drawRect(
       Rect.fromLTWH(left ? edgeX - 60 : edgeX, 0, 60, size.height),
       shadow,
@@ -19611,32 +19667,38 @@ Future<void> main() async {
   ScreenAwake.instance.start();
   // Fire TV Lite: cache de imagens bem enxuto (cards menores e
   // decode limitado; Hero/detalhes no máximo 960x540).
-  PaintingBinding.instance.imageCache.maximumSize = 48;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 12 << 20;
+  PaintingBinding.instance.imageCache.maximumSize = 36;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 8 << 20;
   MediaKit.ensureInitialized();
   // Erro inesperado de UI/imagem não fecha o app no Fire Stick:
   // registra, mostra fallback discreto e segue navegável.
-  FlutterError.onError = (d) => FlutterError.presentError(d);
+  // Log leve em release: erro de UI não fecha o app nem inunda o
+  // log do Fire Stick; em debug continua completo.
+  FlutterError.onError = (d) {
+    if (kDebugMode) FlutterError.presentError(d);
+  };
   PlatformDispatcher.instance.onError = (error, stack) {
-    FlutterError.presentError(
-      FlutterErrorDetails(exception: error, stack: stack),
-    );
+    if (kDebugMode) {
+      FlutterError.presentError(
+        FlutterErrorDetails(exception: error, stack: stack),
+      );
+    }
     return true;
   };
   ErrorWidget.builder = (_) => const ColoredBox(
-    color: Color(0xFF1A0509),
-    child: Center(
-      child: Text(
-        'Cinema em Casa',
-        style: TextStyle(color: Colors.white, fontSize: 18),
-      ),
-    ),
-  );
+        color: Color(0xFF1A0509),
+        child: Center(
+          child: Text(
+            'Cinema em Casa',
+            style: TextStyle(color: Colors.white, fontSize: 18),
+          ),
+        ),
+      );
   prefs = await SharedPreferences.getInstance();
   _initStabilityMode();
   if (stabilitySafeMode) {
-    PaintingBinding.instance.imageCache.maximumSize = 24;
-    PaintingBinding.instance.imageCache.maximumSizeBytes = 8 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 18;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 5 << 20;
   }
   // tema único clean: apaga escolha antiga de tema, se existir
   prefs.remove('theme_id');
@@ -19745,14 +19807,14 @@ Future<void> main() async {
         },
         theme: (dark ? ThemeData.dark() : ThemeData.light()).copyWith(
           visualDensity: VisualDensity.comfortable,
-          textTheme: (dark ? ThemeData.dark() : ThemeData.light()).textTheme
-              .copyWith(
-                bodyMedium: TextStyle(fontSize: 16, color: fg),
-                bodyLarge: TextStyle(fontSize: 18, color: fg),
-                titleMedium: TextStyle(fontSize: 18, color: fg),
-                titleLarge: TextStyle(color: fg),
-                headlineMedium: TextStyle(color: fg),
-              ),
+          textTheme:
+              (dark ? ThemeData.dark() : ThemeData.light()).textTheme.copyWith(
+                    bodyMedium: TextStyle(fontSize: 16, color: fg),
+                    bodyLarge: TextStyle(fontSize: 18, color: fg),
+                    titleMedium: TextStyle(fontSize: 18, color: fg),
+                    titleLarge: TextStyle(color: fg),
+                    headlineMedium: TextStyle(color: fg),
+                  ),
           iconTheme: IconThemeData(color: fg),
           scaffoldBackgroundColor: Colors.transparent,
           appBarTheme: AppBarTheme(
